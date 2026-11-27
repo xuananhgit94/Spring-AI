@@ -34,10 +34,13 @@ public class ExecutionTimeLoggingAdvisor implements BaseAdvisor {
     @Override
     public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
         long startTime = System.currentTimeMillis();
-        request.prompt().getUserMessage();
-        log.info("[Advisor:Before] Intercepting ChatClientRequest. Prompt message count: {}. UserMessage: '{}'",
+        var userMessage = request.prompt().getUserMessage();
+        String userText = (userMessage != null && userMessage.getText() != null) ? userMessage.getText() : "";
+        log.info("[Advisor:Before] Intercepting ChatClientRequest. Prompt message count: {}. UserMessage length: {}",
                 request.prompt().getInstructions().size(),
-                request.prompt().getUserMessage().getText());
+                userText.length());
+        // Full prompt content only at DEBUG level, to avoid leaking user data into normal logs
+        log.debug("[Advisor:Before] UserMessage: '{}'", userText);
 
         // We can attach custom execution attributes to the request context
         request.context().put(START_TIME_KEY, startTime);

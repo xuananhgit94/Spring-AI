@@ -9,9 +9,9 @@
         <relativePath/>
     </parent>
     <groupId>com.example</groupId>
-    <artifactId>spring-ai-chatclient-practice</artifactId>
+    <artifactId>Spring-AI</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>spring-ai-chatclient-practice</name>
+    <name>Spring-AI</name>
     <description>Practice 1: Spring AI ChatClient Mastery</description>
     <properties>
         <java.version>25</java.version>
