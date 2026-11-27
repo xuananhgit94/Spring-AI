@@ -1,6 +1,6 @@
 spring:
   application:
-    name: spring-ai-chatclient-practice-test
+    name: learning-hub-test
   ai:
     openai:
       api-key: test-api-key
@@ -13,4 +13,4 @@ spring:
 logging:
   level:
     org.springframework.ai.chat.client.advisor: DEBUG
-    com.example.springai.practice: DEBUG
+    com.example.learninghub: DEBUG

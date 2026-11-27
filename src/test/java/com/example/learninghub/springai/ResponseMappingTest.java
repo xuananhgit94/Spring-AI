@@ -1,7 +1,7 @@
-package com.example.springai.practice;
+package com.example.learninghub.springai;
 
-import com.example.springai.practice.model.ProductRecommendation;
-import com.example.springai.practice.model.SupportTicketResolution;
+import com.example.learninghub.springai.model.ProductRecommendation;
+import com.example.learninghub.springai.model.SupportTicketResolution;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

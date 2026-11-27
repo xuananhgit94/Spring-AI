@@ -1,4 +1,4 @@
-package com.example.springai.practice.config;
+package com.example.learninghub.springai.config;
 
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;

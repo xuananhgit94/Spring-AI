@@ -1,12 +1,12 @@
-package com.example.springai.practice;
+package com.example.learninghub;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class SpringAiPracticeApplication {
+public class LearningHubApplication {
 
     static void main(String[] args) {
-        SpringApplication.run(SpringAiPracticeApplication.class, args);
+        SpringApplication.run(LearningHubApplication.class, args);
     }
 }

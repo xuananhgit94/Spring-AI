@@ -1,4 +1,4 @@
-package com.example.springai.practice.advisors;
+package com.example.learninghub.springai.advisors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,6 +1,6 @@
 spring:
   application:
-    name: spring-ai-chatclient-practice
+    name: learning-hub
   web:
     error:
       # Let the playground UI show why a call failed (bad API key, unknown model, rate limit...)
@@ -29,4 +29,4 @@ logging:
   level:
     root: INFO
     org.springframework.ai.chat.client.advisor: DEBUG
-    com.example.springai.practice: DEBUG
+    com.example.learninghub: DEBUG

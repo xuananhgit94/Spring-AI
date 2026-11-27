@@ -1,4 +1,4 @@
-package com.example.springai.practice;
+package com.example.learninghub.springai;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

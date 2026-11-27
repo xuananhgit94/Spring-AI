@@ -1,6 +1,6 @@
-package com.example.springai.practice.controller;
+package com.example.learninghub.springai.controller;
 
-import com.example.springai.practice.model.ProductRecommendation;
+import com.example.learninghub.springai.model.ProductRecommendation;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  * 4. Stream aggregation into typed Java Entities using BeanOutputConverter as documented in the manual
  */
 @RestController
-@RequestMapping("/api/v1/stream")
+@RequestMapping("/stream")
 public class StreamingChatController {
 
     private final ChatClient chatClient;
@@ -36,7 +36,7 @@ public class StreamingChatController {
      * 1. Asynchronous Text Streaming via Server-Sent Events (SSE)
      * Each token is wrapped as {"text": "..."}: SSE clients strip one leading space after "data:",
      * so raw tokens such as " world" would lose their spaces.
-     * Endpoint: GET /api/v1/stream/text?prompt=Write a haiku about Java 25
+     * Endpoint: GET /api/spring-ai/stream/text?prompt=Write a haiku about Java 25
      */
     @GetMapping(value = "/text", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<Map<String, String>> streamText(@RequestParam(defaultValue = "Write an essay about the benefits of Virtual Threads and Java 25") String prompt) {
@@ -49,7 +49,7 @@ public class StreamingChatController {
 
     /**
      * 2. Stream ChatResponse objects containing generation metadata
-     * Endpoint: GET /api/v1/stream/chat-response?prompt=Tell me a joke
+     * Endpoint: GET /api/spring-ai/stream/chat-response?prompt=Tell me a joke
      */
     @GetMapping(value = "/chat-response", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ChatResponse> streamChatResponse(@RequestParam(defaultValue = "Tell me a programmer joke") String prompt) {
@@ -61,7 +61,7 @@ public class StreamingChatController {
 
     /**
      * 3. Stream ChatClientResponse
-     * Endpoint: GET /api/v1/stream/client-response?prompt=Explain AI
+     * Endpoint: GET /api/spring-ai/stream/client-response?prompt=Explain AI
      */
     @GetMapping(value = "/client-response", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ChatClientResponse> streamClientResponse(@RequestParam(defaultValue = "Explain Spring AI in 3 points") String prompt) {
@@ -74,7 +74,7 @@ public class StreamingChatController {
     /**
      * 4. Converting a Reactive Stream into a Java Entity via BeanOutputConverter
      * (Pattern shown in official Spring AI documentation)
-     * Endpoint: GET /api/v1/stream/aggregated-entity?category=Smartphones
+     * Endpoint: GET /api/spring-ai/stream/aggregated-entity?category=Smartphones
      */
     @GetMapping("/aggregated-entity")
     public Map<String, Object> streamAggregatedEntity(@RequestParam(defaultValue = "Smartphones") String category) {

@@ -1,6 +1,6 @@
-package com.example.springai.practice.tools;
+package com.example.learninghub.springai.tools;
 
-import com.example.springai.practice.model.OrderStatusResponse;
+import com.example.learninghub.springai.model.OrderStatusResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;

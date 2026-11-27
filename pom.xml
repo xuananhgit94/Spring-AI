@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
     <groupId>com.example</groupId>
@@ -15,7 +15,9 @@
     <description>Practice 1: Spring AI ChatClient Mastery</description>
     <properties>
         <java.version>25</java.version>
-        <spring-ai.version>2.0.1</spring-ai.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
+        <!-- Override the Tomcat managed by Spring Boot 4.2.0 (11.0.27 has known CVEs) -->
+        <tomcat.version>11.0.29</tomcat.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -44,9 +46,10 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
+        <!-- Session memory replaces the ChatMemory API (deprecated in 2.1.0, removed in 3.0.0) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-model-chat-memory</artifactId>
+            <artifactId>spring-ai-session-advisor</artifactId>
         </dependency>
 
         <!-- Testing -->
@@ -54,6 +57,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
+            <exclusions>
+                <!-- Only needed by JSONassert, which this project does not use (CVE-2026-110974) -->
+                <exclusion>
+                    <groupId>com.vaadin.external.google</groupId>
+                    <artifactId>android-json</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>io.projectreactor</groupId>

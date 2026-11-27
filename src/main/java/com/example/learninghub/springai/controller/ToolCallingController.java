@@ -1,10 +1,10 @@
-package com.example.springai.practice.controller;
+package com.example.learninghub.springai.controller;
 
-import com.example.springai.practice.tools.CustomerServiceTools;
+import com.example.learninghub.springai.tools.CustomerServiceTools;
 import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,7 +19,7 @@ import java.util.Map;
  * 4. Observing tool calling loops & results
  */
 @RestController
-@RequestMapping("/api/v1/tools")
+@RequestMapping("/tools")
 public class ToolCallingController {
 
     private final ChatClient defaultChatClient;
@@ -39,7 +39,7 @@ public class ToolCallingController {
      * 1. Automatic Tool Execution via Auto-Registered ToolCallingAdvisor
      * The model analyzes the user question, detects that it needs order information,
      * calls CustomerServiceTools.checkOrderStatus(orderId), and formulates the response.
-     * Endpoint: GET /api/v1/tools/order-status?orderId=ORD-1001
+     * Endpoint: GET /api/spring-ai/tools/order-status?orderId=ORD-1001
      */
     @GetMapping("/order-status")
     public Map<String, String> checkOrderStatus(
@@ -65,7 +65,7 @@ public class ToolCallingController {
 
     /**
      * 2. Multiple Tool Calls in a single conversation: Discount calculation + Store Hours
-     * Endpoint: GET /api/v1/tools/multi-tools?coupon=PROMO20&amount=250&city=Hanoi
+     * Endpoint: GET /api/spring-ai/tools/multi-tools?coupon=PROMO20&amount=250&city=Hanoi
      */
     @GetMapping("/multi-tools")
     public Map<String, String> multiTools(
@@ -92,7 +92,7 @@ public class ToolCallingController {
      * As documented in the Spring AI manual:
      * When auto-registration is disabled, tool schemas are sent to the model,
      * but the model's tool calls are NOT executed automatically by the advisor.
-     * Endpoint: GET /api/v1/tools/disable-auto?orderId=ORD-2002
+     * Endpoint: GET /api/spring-ai/tools/disable-auto?orderId=ORD-2002
      */
     @GetMapping("/disable-auto")
     public Map<String, Object> disableAutoToolExecution(@RequestParam(defaultValue = "ORD-2002") String orderId) {
@@ -119,7 +119,7 @@ public class ToolCallingController {
 
     /**
      * 4. Using Pre-configured CustomerSupportChatClient (Tools & Memory pre-wired at bean level)
-     * Endpoint: GET /api/v1/tools/support-desk?conversationId=sup-999&message=When does the Tokyo branch close?
+     * Endpoint: GET /api/spring-ai/tools/support-desk?conversationId=sup-999&message=When does the Tokyo branch close?
      */
     @GetMapping("/support-desk")
     public Map<String, String> supportDesk(
@@ -127,7 +127,7 @@ public class ToolCallingController {
             @RequestParam(defaultValue = "When does the Tokyo store close and what is order ORD-1001 status?") String message) {
 
         String response = this.customerSupportChatClient.prompt()
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .advisors(SessionAdvisors.session(conversationId))
                 .user(message)
                 .call()
                 .content();

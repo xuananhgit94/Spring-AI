@@ -1,4 +1,4 @@
-package com.example.springai.practice.model;
+package com.example.learninghub.springai.model;
 
 import java.util.List;
 

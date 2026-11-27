@@ -1,7 +1,7 @@
-package com.example.springai.practice.controller;
+package com.example.learninghub.springai.controller;
 
-import com.example.springai.practice.model.ProductRecommendation;
-import com.example.springai.practice.model.SupportTicketResolution;
+import com.example.learninghub.springai.model.ProductRecommendation;
+import com.example.learninghub.springai.model.SupportTicketResolution;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -22,7 +22,7 @@ import java.util.Map;
  * 6. responseEntity(Class<T>): Accessing BOTH model metadata/token counts AND the mapped Java entity
  */
 @RestController
-@RequestMapping("/api/v1/response")
+@RequestMapping("/response")
 public class ResponseMappingController {
 
     private final ChatClient chatClient;
@@ -33,7 +33,7 @@ public class ResponseMappingController {
 
     /**
      * 1. ChatResponse with token usage metrics
-     * Endpoint: GET /api/v1/response/metadata?prompt=Tell me a short fun fact
+     * Endpoint: GET /api/spring-ai/response/metadata?prompt=Tell me a short fun fact
      */
     @GetMapping("/metadata")
     public Map<String, Object> getChatResponseMetadata(@RequestParam(defaultValue = "Tell me a short fun fact about space") String prompt) {
@@ -59,7 +59,7 @@ public class ResponseMappingController {
 
     /**
      * 2. ChatClientResponse: ChatResponse + execution context
-     * Endpoint: GET /api/v1/response/client-response
+     * Endpoint: GET /api/spring-ai/response/client-response
      */
     @GetMapping("/client-response")
     public Map<String, Object> getChatClientResponse(@RequestParam(defaultValue = "Summarize the history of Java in 3 bullet points") String prompt) {
@@ -79,7 +79,7 @@ public class ResponseMappingController {
 
     /**
      * 3. entity(Class<T>): Mapping LLM output to a single Java Record
-     * Endpoint: GET /api/v1/response/entity-single?ticketId=TCK-101
+     * Endpoint: GET /api/spring-ai/response/entity-single?ticketId=TCK-101
      */
     @GetMapping("/entity-single")
     public SupportTicketResolution getSingleEntity(
@@ -101,7 +101,7 @@ public class ResponseMappingController {
 
     /**
      * 4. entity(ParameterizedTypeReference<List<T>>): Mapping to a generic collection of records
-     * Endpoint: GET /api/v1/response/entity-list?budget=1500&category=Gaming
+     * Endpoint: GET /api/spring-ai/response/entity-list?budget=1500&category=Gaming
      */
     @GetMapping("/entity-list")
     public List<ProductRecommendation> getEntityList(
@@ -119,7 +119,7 @@ public class ResponseMappingController {
 
     /**
      * 5. EntityParamSpec: validateSchema() and useProviderStructuredOutput()
-     * Endpoint: GET /api/v1/response/entity-specs?ticketId=TCK-505
+     * Endpoint: GET /api/spring-ai/response/entity-specs?ticketId=TCK-505
      */
     @GetMapping("/entity-specs")
     public SupportTicketResolution getEntityWithSpecs(
@@ -139,7 +139,7 @@ public class ResponseMappingController {
 
     /**
      * 6. responseEntity(Class<T>): Return BOTH ChatResponse metadata AND typed Entity
-     * Endpoint: GET /api/v1/response/response-entity?ticketId=TCK-777
+     * Endpoint: GET /api/spring-ai/response/response-entity?ticketId=TCK-777
      */
     @GetMapping("/response-entity")
     public Map<String, Object> getResponseEntity(

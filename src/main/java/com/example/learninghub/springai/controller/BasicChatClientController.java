@@ -1,4 +1,4 @@
-package com.example.springai.practice.controller;
+package com.example.learninghub.springai.controller;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -21,7 +21,7 @@ import java.util.Map;
  * 7. ChatClient.mutate() for derivative client configurations
  */
 @RestController
-@RequestMapping("/api/v1/basic")
+@RequestMapping("/basic")
 public class BasicChatClientController {
 
     private final ChatClient defaultChatClient;
@@ -30,7 +30,7 @@ public class BasicChatClientController {
     private final ChatClient fastGroqChatClient;
     private final ChatClient reasoningGroqChatClient;
 
-    @Value("classpath:prompts/technical-analysis.st")
+    @Value("classpath:spring-ai/prompts/technical-analysis.st")
     private Resource technicalAnalysisResource;
 
     public BasicChatClientController(
@@ -48,7 +48,7 @@ public class BasicChatClientController {
 
     /**
      * 1. Simple User Generation
-     * Endpoint: GET /api/v1/basic/simple?message=Hello
+     * Endpoint: GET /api/spring-ai/basic/simple?message=Hello
      */
     @GetMapping("/simple")
     public Map<String, String> simpleGeneration(@RequestParam(defaultValue = "Explain Spring AI in two sentences") String message) {
@@ -61,7 +61,7 @@ public class BasicChatClientController {
 
     /**
      * 2. Prompt Overloads: prompt(String) vs prompt(Prompt)
-     * Endpoint: GET /api/v1/basic/overloads?mode=string
+     * Endpoint: GET /api/spring-ai/basic/overloads?mode=string
      */
     @GetMapping("/overloads")
     public Map<String, String> promptOverloads(
@@ -83,7 +83,7 @@ public class BasicChatClientController {
 
     /**
      * 3. Prompt Template with runtime parameters & Resource template
-     * Endpoint: GET /api/v1/basic/template?incidentId=INC-99&component=Database&errorMessage=ConnectionTimeout
+     * Endpoint: GET /api/spring-ai/basic/template?incidentId=INC-99&component=Database&errorMessage=ConnectionTimeout
      */
     @GetMapping("/template")
     public Map<String, String> templateWithParameters(
@@ -104,7 +104,7 @@ public class BasicChatClientController {
 
     /**
      * 4. Custom TemplateRenderer with '<' and '>' delimiters
-     * Endpoint: GET /api/v1/basic/custom-delimiters?category=Electronics
+     * Endpoint: GET /api/spring-ai/basic/custom-delimiters?category=Electronics
      */
     @GetMapping("/custom-delimiters")
     public Map<String, String> customDelimiters(@RequestParam(defaultValue = "Cloud Computing") String category) {
@@ -123,7 +123,7 @@ public class BasicChatClientController {
 
     /**
      * 5. Message Metadata (User and System)
-     * Endpoint: GET /api/v1/basic/metadata?userId=usr-789&sessionId=sess-123
+     * Endpoint: GET /api/spring-ai/basic/metadata?userId=usr-789&sessionId=sess-123
      */
     @GetMapping("/metadata")
     public Map<String, Object> messageMetadata(
@@ -151,7 +151,7 @@ public class BasicChatClientController {
 
     /**
      * 6. Default System Text with parameters (Pirate / Persona voice)
-     * Endpoint: GET /api/v1/basic/persona?voice=Sherlock Holmes&message=Who took my coffee?
+     * Endpoint: GET /api/spring-ai/basic/persona?voice=Sherlock Holmes&message=Who took my coffee?
      */
     @GetMapping("/persona")
     public Map<String, String> personaVoice(
@@ -169,7 +169,7 @@ public class BasicChatClientController {
 
     /**
      * 7. Mutating ChatClient: create derivative client on-the-fly
-     * Endpoint: GET /api/v1/basic/mutate?extraInstruction=Answer in French
+     * Endpoint: GET /api/spring-ai/basic/mutate?extraInstruction=Answer in French
      */
     @GetMapping("/mutate")
     public Map<String, String> mutateClient(
@@ -196,7 +196,7 @@ public class BasicChatClientController {
     /**
      * 8. Multi-Model Selection on Groq: fast (openai/gpt-oss-20b) vs reasoning (openai/gpt-oss-120b)
      * Demonstrates dynamic routing between different Groq models.
-     * Endpoint: GET /api/v1/basic/multi-model?model=fast&message=Hello
+     * Endpoint: GET /api/spring-ai/basic/multi-model?model=fast&message=Hello
      */
     @GetMapping("/multi-model")
     public Map<String, String> multiModelSelection(
