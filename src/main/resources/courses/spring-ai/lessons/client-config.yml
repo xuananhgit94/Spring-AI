@@ -1,0 +1,295 @@
+slug: client-config
+emoji: ⚙️
+title: 'Cấu hình ChatClient: một lần, dùng mọi nơi'
+summary: ChatClientConfig, Builder tự cấu hình, @Primary, @Qualifier, các giá trị mặc định.
+minutes: 8
+content:
+  docs:
+    - path: api/chatclient.html#_creating_a_chatclient
+      title: Chat Client API — Creating a ChatClient
+      part: full
+    - path: api/chatclient.html#_using_defaults
+      title: Chat Client API — Using Defaults
+      part: full
+  skills:
+    - Cấu hình nhiều ChatClient bằng bean, @Primary, @Qualifier
+    - Ghi đè cấu hình mặc định cho từng request
+  problem: |-
+    Nếu controller nào cũng tự `builder.build()` rồi tự đặt system prompt, advisor, option... thì cấu hình bị **lặp lại và dễ lệch nhau**.
+
+    Cách làm của project này: gom toàn bộ cấu hình vào `ChatClientConfig` (một class `@Configuration`). Mỗi "kiểu" ChatClient là một `@Bean`, và controller chỉ việc **xin đúng bean** cần dùng.
+  analogy:
+    emoji: 🧑‍🏫
+    title: Phòng nhân sự đào tạo nhân viên trước khi giao việc
+    text: |-
+      `ChatClientConfig` là **phòng nhân sự**: đào tạo sẵn "lễ tân chung" (`defaultChatClient`), "nhân viên nhập vai" (`pirateChatClient`), "nhân viên CSKH có sổ ghi chép và công cụ" (`customerSupportChatClient`).
+
+      Các phòng ban (controller) không phải đào tạo lại. Họ chỉ nói *"cho tôi nhân viên CSKH"* (`@Qualifier`). Ai không nói rõ thì nhận "lễ tân chung" (`@Primary`).
+  concepts:
+    - term: ChatClient.Builder tự cấu hình
+      text: 'Spring Boot tạo sẵn bean `ChatClient.Builder` từ `application.yml` (model, API key, observability, tool calling). Bean này có scope **prototype**: mỗi lần inject bạn nhận một builder **mới**, nên cấu hình bean này không ảnh hưởng bean kia.'
+    - term: Nhiều ChatClient, một model
+      text: Khai báo nhiều `@Bean ChatClient`, mỗi bean nhận một builder riêng và đặt giá trị mặc định riêng. Tất cả vẫn dùng chung một `ChatModel` bên dưới.
+    - term: '@Primary và @Qualifier'
+      text: '`@Primary`: bean được chọn khi chỗ inject **không ghi rõ** tên. `@Qualifier("pirateChatClient")`: chọn đích danh một bean.'
+    - term: Các giá trị mặc định (default…)
+      text: '`defaultSystem`, `defaultUser`, `defaultOptions`, `defaultTools`, `defaultToolContext`, `defaultTemplateRenderer`, `defaultAdvisors`: áp dụng cho **mọi** request của client đó.'
+    - term: Ghi đè khi chạy
+      text: 'Mỗi `defaultXxx` có method cùng tên **không có tiền tố** `default` để ghi đè cho riêng một request: `system()`, `user()`, `options()`, `tools()`, `toolContext()`, `templateRenderer()`, `advisors()`, và thêm `messages()`.'
+    - term: Tự tạo Builder
+      text: '`ChatClient.builder(chatModel)` hay `ChatClient.create(chatModel)` **bỏ qua** builder tự cấu hình, nên mất observability và các customizer. Muốn giữ thì dùng `ChatClientBuilderConfigurer` (xem bài "mutate() và nhiều model").'
+  diagram:
+    title: Lúc khởi động và lúc có request
+    participants:
+      - id: boot
+        label: Spring Boot
+        emoji: 🌱
+        color: brand
+      - id: builder
+        label: ChatClient.Builder
+        emoji: 🏗️
+        color: warn
+      - id: config
+        label: ChatClientConfig
+        emoji: ⚙️
+        color: ai
+      - id: ctrl
+        label: Controller
+        emoji: 🎮
+        color: info
+    steps:
+      - from: boot
+        to: boot
+        label: đọc application.yml
+        note: Từ `spring.ai.openai.*`, Spring Boot tạo `OpenAiChatModel` (trỏ tới Groq) cùng các thành phần observability và tool calling.
+      - from: boot
+        to: builder
+        label: tạo Builder (prototype)
+        note: Đăng ký bean `ChatClient.Builder` đã gắn sẵn ChatModel. Vì là **prototype**, mỗi nơi xin builder sẽ nhận một bản mới.
+      - from: config
+        to: builder
+        label: defaultChatClient(builder)
+        note: Bean đầu tiên nhận **một** builder mới…
+      - from: builder
+        to: config
+        label: .defaultSystem(…).defaultAdvisors(…).build()
+        kind: return
+        note: …đặt system, metadata, 2 advisor mặc định, rồi `build()` ra một `ChatClient` **không đổi được nữa**.
+      - from: config
+        to: builder
+        label: pirateChatClient(builder)
+        note: Bean thứ hai nhận một builder **khác**, sạch, không mang cấu hình của bean trước.
+      - from: builder
+        to: config
+        label: .defaultSystem("…{voice}").build()
+        kind: return
+        note: Thêm một ChatClient với system nhập vai.
+      - from: boot
+        to: ctrl
+        label: inject ChatClient + @Qualifier
+        note: Tham số `ChatClient defaultChatClient` (không có qualifier) nhận bean `@Primary`. Tham số có `@Qualifier("pirateChatClient")` nhận đúng bean đó.
+      - from: ctrl
+        to: ctrl
+        label: 'request: .system(…) ghi đè'
+        note: Lúc xử lý request, controller vẫn có thể ghi đè giá trị mặc định **cho riêng request đó**, ví dụ `/basic/metadata` gọi `.system(...)`.
+  code:
+    - file: config/ChatClientConfig.java (rút gọn)
+      code: |-
+        @Configuration
+        public class ChatClientConfig {
+
+            @Bean
+            @Primary
+            public ChatClient defaultChatClient(ChatClient.Builder builder, ExecutionTimeLoggingAdvisor executionTimeAdvisor) {
+                return builder
+                        .defaultSystem(s -> s.text("You are a helpful and intelligent AI Enterprise Assistant.")
+                                .metadata("systemRole", "general-assistant")
+                                .metadata("version", "1.0"))
+                        .defaultUser(u -> u.text("Hello")
+                                .metadata("clientType", "web-portal"))
+                        .defaultAdvisors(
+                                new SimpleLoggerAdvisor(),
+                                executionTimeAdvisor
+                        )
+                        .build();
+            }
+
+            @Bean(name = "pirateChatClient")
+            public ChatClient pirateChatClient(ChatClient.Builder builder) {
+                return builder
+                        .defaultSystem("You are a friendly chat bot that answers question in the voice of a {voice}")
+                        .build();
+            }
+
+            @Bean(name = "customerSupportChatClient")
+            public ChatClient customerSupportChatClient(ChatClient.Builder builder,
+                    CustomerServiceTools customerServiceTools, SessionService sessionService) {
+                return builder
+                        .defaultSystem(s -> s.text(supportSystemPromptResource)
+                                .param("companyName", "Spring AI Enterprise Store")
+                                .param("tone", "friendly"))
+                        .defaultTools(customerServiceTools)
+                        .defaultAdvisors(sessionAdvisors(sessionService))
+                        .build();
+            }
+        }
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: Một class `@Configuration` chứa mọi cấu hình ChatClient của ứng dụng.
+        - lines:
+            - 4
+            - 6
+          text: '`@Primary`: đây là ChatClient mặc định. Tham số `builder` là một builder **mới** (prototype).'
+        - lines:
+            - 8
+            - 12
+          text: '`defaultSystem` và `defaultUser`, kèm metadata mặc định cho từng message.'
+        - lines:
+            - 13
+            - 16
+          text: '`defaultAdvisors(...)`: advisor chạy với **mọi** request của client này.'
+        - lines:
+            - 20
+            - 24
+          text: Bean thứ hai đặt tên rõ ràng để controller chọn bằng `@Qualifier`.
+        - lines:
+            - 27
+            - 36
+          text: 'Bean "đầy đủ": system lấy từ file, tool mặc định, bộ nhớ session mặc định. Controller dùng nó chỉ cần một dòng.'
+    - file: controller/BasicChatClientController.java (constructor)
+      code: |-
+        public BasicChatClientController(
+                ChatClient defaultChatClient,
+                @Qualifier("pirateChatClient") ChatClient pirateChatClient,
+                @Qualifier("customDelimiterChatClient") ChatClient customDelimiterChatClient,
+                @Qualifier("fastGroqChatClient") ChatClient fastGroqChatClient,
+                @Qualifier("reasoningGroqChatClient") ChatClient reasoningGroqChatClient) {
+            this.defaultChatClient = defaultChatClient;
+            this.pirateChatClient = pirateChatClient;
+            // ...
+        }
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: Không có `@Qualifier`, nên Spring đưa bean `@Primary`.
+        - lines:
+            - 3
+            - 6
+          text: Chọn đích danh từng bean theo tên.
+  pitfalls:
+    - Có nhiều bean `ChatClient` mà không có `@Primary`, cũng không ghi `@Qualifier`, thì Spring không biết chọn bean nào và **không khởi động được** (lỗi "expected single matching bean").
+    - Gọi `builder.build()` trong **mỗi request** sẽ tạo object thừa. Hãy build một lần thành bean.
+    - '`ChatClient.builder(chatModel)` không đi qua builder tự cấu hình, nên mất observability. Dùng `ChatClientBuilderConfigurer` nếu cần tự tạo builder.'
+  takeaways:
+    - Cấu hình gom về `ChatClientConfig`, controller chỉ inject.
+    - 'Builder là prototype: mỗi bean một builder riêng.'
+    - '`defaultXxx` ở bean; `xxx` (không có tiền tố) để ghi đè theo request.'
+  quiz:
+    - q: Vì sao hai bean `defaultChatClient` và `pirateChatClient` không "dính" cấu hình của nhau dù cùng nhận `ChatClient.Builder`?
+      options:
+        - Vì Spring sao chép ChatModel
+        - 'Vì `ChatClient.Builder` là bean **prototype**: mỗi lần inject là một builder mới'
+        - Vì có `@Primary`
+        - Vì `build()` tự xóa cấu hình
+      answer: 1
+      explain: Theo tài liệu, Spring AI tạo một prototype `ChatClient.Builder` để bạn inject.
+    - q: Client có `defaultOptions(temperature 0.1)`. Muốn **riêng một request** dùng temperature 0.9 thì gọi method nào?
+      options:
+        - '`defaultOptions(...)` lần nữa'
+        - '`.options(...)` trên request'
+        - Sửa `application.yml`
+        - Không làm được
+      answer: 1
+      explain: Method cùng tên nhưng bỏ tiền tố `default` sẽ ghi đè cho riêng request đó.
+    - q: Controller inject `ChatClient chatClient` (không có `@Qualifier`) khi có 5 bean ChatClient. Spring đưa bean nào?
+      options:
+        - Bean khai báo đầu tiên
+        - Bean có `@Primary`
+        - Ngẫu nhiên
+        - Một bean mới
+      answer: 1
+      explain: Không có `@Primary` thì Spring báo lỗi vì không biết chọn bean nào.
+exercise:
+  level: 2
+  title: Hai ChatClient cho hai vai trò
+  scenario: |-
+    Shop của bạn cần hai "nhân viên AI":
+    - **Phiên dịch viên**: dịch chính xác, ít sáng tạo.
+    - **Người viết quảng cáo**: viết slogan bay bổng.
+
+    Hãy cấu hình hai bean `ChatClient` thay vì lặp lại cấu hình ở từng controller.
+  requirements:
+    - 'Tạo class `ChatClientConfig` (`@Configuration`) với 2 bean: `translatorClient` và `copywriterClient`.'
+    - '`translatorClient`: `defaultSystem` là phiên dịch Anh–Việt, `temperature` 0.1. `copywriterClient`: viết slogan, `temperature` 1.0.'
+    - Đánh dấu `translatorClient` là `@Primary`.
+    - '`GET /api/translate?text=...` dùng client mặc định. `GET /api/slogan?product=...` dùng `@Qualifier("copywriterClient")`.'
+    - 'Thêm `GET /api/slogan/calm?product=...`: dùng `copywriterClient` nhưng **ghi đè** `temperature` = 0.2 cho riêng request đó.'
+  hints:
+    - '`ChatClient.Builder` là prototype bean, nên mỗi lần inject bạn nhận một builder mới, không ảnh hưởng nhau.'
+    - 'Đặt option mặc định: `.defaultOptions(OpenAiChatOptions.builder().temperature(0.1))`. Lưu ý là truyền **builder**, không gọi `.build()`.'
+    - 'Ghi đè theo request: `.options(OpenAiChatOptions.builder().temperature(0.2))`. Đây chính là method cùng tên nhưng **bỏ tiền tố** `default`.'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/translate?text=Good%20morning"`'
+      - Gọi `/api/slogan?product=cafe` vài lần, rồi gọi `/api/slogan/calm?product=cafe` vài lần
+    expect: '`/slogan` cho kết quả rất khác nhau giữa các lần gọi; `/slogan/calm` ổn định hơn hẳn.'
+  solution:
+    - file: ChatClientConfig.java
+      code: |-
+        @Configuration
+        class ChatClientConfig {
+
+            @Bean
+            @Primary
+            ChatClient translatorClient(ChatClient.Builder builder) {
+                return builder
+                        .defaultSystem("You are a professional English-Vietnamese translator. Reply with the translation only.")
+                        .defaultOptions(OpenAiChatOptions.builder().temperature(0.1))
+                        .build();
+            }
+
+            @Bean
+            ChatClient copywriterClient(ChatClient.Builder builder) {
+                return builder
+                        .defaultSystem("Bạn là copywriter. Viết 1 slogan tiếng Việt ngắn, bắt tai.")
+                        .defaultOptions(OpenAiChatOptions.builder().temperature(1.0))
+                        .build();
+            }
+        }
+    - file: ShopController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api")
+        class ShopController {
+
+            private final ChatClient translator;
+            private final ChatClient copywriter;
+
+            ShopController(ChatClient translator, @Qualifier("copywriterClient") ChatClient copywriter) {
+                this.translator = translator;   // @Primary
+                this.copywriter = copywriter;
+            }
+
+            @GetMapping("/translate")
+            Map<String, String> translate(@RequestParam String text) {
+                return Map.of("result", translator.prompt().user(text).call().content());
+            }
+
+            @GetMapping("/slogan")
+            Map<String, String> slogan(@RequestParam String product) {
+                return Map.of("slogan", copywriter.prompt().user("Sản phẩm: " + product).call().content());
+            }
+
+            @GetMapping("/slogan/calm")
+            Map<String, String> calmSlogan(@RequestParam String product) {
+                String slogan = copywriter.prompt()
+                        .options(OpenAiChatOptions.builder().temperature(0.2))   // per-request override
+                        .user("Sản phẩm: " + product)
+                        .call()
+                        .content();
+                return Map.of("slogan", slogan);
+            }
+        }

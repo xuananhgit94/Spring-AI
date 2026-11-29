@@ -1,0 +1,304 @@
+slug: templates
+emoji: 📝
+title: 'Prompt Template: điền vào chỗ trống'
+summary: Tách phần cố định của prompt ra file, chỉ truyền biến lúc chạy.
+minutes: 7
+content:
+  docs:
+    - path: api/chatclient.html#_prompt_templates
+      title: Chat Client API — Prompt Templates
+      part: full
+    - path: api/prompt.html
+      title: Prompts
+      part: partial
+  skills:
+    - Tách prompt ra file template, điền tham số an toàn
+    - Đổi dấu phân cách template khi prompt chứa JSON
+  problem: |-
+    Prompt thực tế thường dài và có **phần cố định** (hướng dẫn) cộng với **phần thay đổi** (mã sự cố, tên linh kiện...).
+
+    Nối chuỗi bằng `+` hoặc `String.format` thì khó đọc, dễ sai, và prompt bị chôn trong code Java. Cách tốt hơn: viết prompt thành **mẫu có chỗ trống**, để trong file riêng, rồi điền giá trị lúc chạy.
+  analogy:
+    emoji: 📄
+    title: Giống tờ đơn in sẵn
+    text: 'Tờ đơn có sẵn dòng *"Mã sự cố: {incidentId}"*. Mỗi lần dùng, bạn chỉ **điền vào chỗ trống** bằng `.param("incidentId", "INC-99")`. Người soạn đơn (prompt engineer) có thể sửa câu chữ trong file `.st` mà không cần đụng vào code Java.'
+  concepts:
+    - term: Biến {tên}
+      text: 'Mặc định, Spring AI dùng thư viện **StringTemplate** (`StTemplateRenderer`). Biến được viết trong dấu ngoặc nhọn: `{incidentId}`.'
+    - term: .param(tên, giá trị)
+      text: Điền giá trị cho một biến. Thiếu biến nào thì lúc render sẽ báo lỗi.
+    - term: Resource (.st)
+      text: Prompt đặt trong `src/main/resources/spring-ai/prompts/*.st`, nạp bằng `@Value("classpath:...")`. Đổi prompt không cần sửa code Java.
+    - term: Đổi dấu phân cách
+      text: 'Nếu prompt có chứa JSON như `{"a": 1}`, renderer mặc định sẽ tưởng đó là biến. Giải pháp: đổi dấu thành `<category>` bằng một `TemplateRenderer` riêng.'
+  diagram:
+    title: Template được "điền" trước khi gửi đi
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: template
+        label: TemplateRenderer
+        emoji: 📝
+        color: warn
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: client
+        label: user(u -> u.text(file).param(…))
+        note: Controller đưa **mẫu** (nội dung file `technical-analysis.st`) và **3 giá trị** cần điền.
+      - from: controller
+        to: client
+        label: .call()
+        note: Bắt đầu thực thi.
+      - from: client
+        to: template
+        label: render(mẫu, params)
+        note: ChatClient nhờ `StTemplateRenderer` thay `{incidentId}`, `{component}`, `{errorMessage}` bằng giá trị thật.
+      - from: template
+        to: client
+        label: chuỗi prompt hoàn chỉnh
+        kind: return
+        note: Kết quả là một đoạn văn bản bình thường, **không còn dấu ngoặc nhọn nào**.
+      - from: client
+        to: model
+        label: Prompt
+        note: Từ đây trở đi giống hệt một lần gọi bình thường. Model **không hề biết** bạn đã dùng template.
+      - from: model
+        to: groq
+        label: HTTP POST
+        note: Gửi tới Groq.
+      - from: groq
+        to: model
+        label: phân tích sự cố
+        kind: return
+        note: Groq trả về bản phân tích.
+      - from: model
+        to: client
+        label: ChatResponse
+        kind: return
+        note: ''
+      - from: client
+        to: controller
+        label: String
+        kind: return
+        note: 'Controller trả về `{"analysis": "..."}`.'
+  code:
+    - file: resources/spring-ai/prompts/technical-analysis.st
+      lang: plaintext
+      code: |-
+        Please perform a deep technical diagnosis for the following reported issue:
+        Incident ID: {incidentId}
+        Component: {component}
+        Error Message: {errorMessage}
+
+        Provide a root cause analysis, severity assessment, and recommended next action.
+      notes:
+        - lines:
+            - 2
+            - 4
+          text: Ba **chỗ trống**. Tên trong ngoặc phải khớp với tên trong `.param(...)`.
+        - lines:
+            - 6
+            - 6
+          text: Phần hướng dẫn cố định. Muốn đổi cách AI trả lời thì sửa ở đây, không cần biên dịch lại code Java.
+    - file: controller/BasicChatClientController.java (/template)
+      code: |-
+        @Value("classpath:spring-ai/prompts/technical-analysis.st")
+        private Resource technicalAnalysisResource;
+
+        String response = this.defaultChatClient.prompt()
+                .user(u -> u.text(technicalAnalysisResource)
+                        .param("incidentId", incidentId)
+                        .param("component", component)
+                        .param("errorMessage", errorMessage))
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 1
+            - 2
+          text: Spring nạp file từ classpath thành một `Resource`.
+        - lines:
+            - 5
+            - 5
+          text: '`.text(Resource)`: lấy nội dung file làm mẫu cho user message.'
+        - lines:
+            - 6
+            - 8
+          text: Điền giá trị cho từng chỗ trống.
+    - file: ChatClientConfig.java + BasicChatClientController.java (/custom-delimiters)
+      code: |-
+        // ChatClientConfig.java
+        @Bean(name = "customDelimiterChatClient")
+        public ChatClient customDelimiterChatClient(ChatClient.Builder builder) {
+            return builder
+                    .defaultTemplateRenderer(StTemplateRenderer.builder()
+                            .startDelimiterToken('<')
+                            .endDelimiterToken('>')
+                            .build())
+                    .build();
+        }
+
+        // BasicChatClientController.java
+        this.customDelimiterChatClient.prompt()
+                .user(u -> u.text("""
+                        Please recommend 3 key technologies for the category <category>.
+                        Format note: return output clearly.
+                        """)
+                        .param("category", category))
+      notes:
+        - lines:
+            - 5
+            - 8
+          text: Tạo một client riêng dùng `<` và `>` làm dấu bao biến, thay cho `{` và `}`.
+        - lines:
+            - 15
+            - 15
+          text: Biến giờ được viết là `<category>`. Nhờ vậy prompt có thể chứa JSON `{...}` thoải mái mà không bị hiểu nhầm là biến.
+  demos:
+    - type: json
+      id: template
+      title: Phân tích sự cố bằng template
+      path: /api/spring-ai/basic/template
+      description: 'Đổi các ô bên dưới: đó chính là giá trị được điền vào `{incidentId}`, `{component}`, `{errorMessage}`.'
+      params:
+        - name: incidentId
+          label: Mã sự cố
+          default: INC-8821
+        - name: component
+          label: Thành phần
+          default: PostgreSQL-Cluster
+        - name: errorMessage
+          label: Thông báo lỗi
+          type: textarea
+          default: Connection pool exhausted (max 50 connections)
+      presets:
+        - label: 🔴 Redis hết RAM
+          values:
+            incidentId: INC-99
+            component: Redis
+            errorMessage: OOM command not allowed when used memory > maxmemory
+        - label: 🟠 Kafka lag
+          values:
+            incidentId: INC-120
+            component: Kafka consumer
+            errorMessage: Consumer lag > 2,000,000 messages on topic orders
+    - type: json
+      id: delims
+      title: Template với dấu < >
+      path: /api/spring-ai/basic/custom-delimiters
+      params:
+        - name: category
+          label: Danh mục
+          default: Cloud Computing
+      presets:
+        - label: Generative AI
+          values:
+            category: Generative AI
+        - label: DevOps
+          values:
+            category: DevOps
+  pitfalls:
+    - Thiếu `.param(...)` cho một biến có trong mẫu thì sẽ lỗi lúc render, request **không** được gửi đi.
+    - 'Prompt có ví dụ JSON `{"key": "value"}` khi dùng renderer mặc định: renderer coi đó là biến và báo lỗi. Hãy đổi dấu phân cách.'
+  takeaways:
+    - Template = mẫu cố định + `.param()` lúc chạy.
+    - Để prompt dài trong file `.st` để dễ sửa và dễ review.
+    - Model chỉ thấy chuỗi cuối cùng, không biết gì về template.
+  quiz:
+    - q: 'Prompt của bạn chứa ví dụ JSON `{"status": "OK"}` và bị lỗi khi render. Cách sửa đúng trong project này là gì?'
+      options:
+        - Xóa ví dụ JSON đi
+        - Dùng `StTemplateRenderer` với dấu phân cách khác như `<` `>`
+        - Chuyển sang `stream()`
+        - Tăng `temperature`
+      answer: 1
+      explain: Đó chính là lý do `customDelimiterChatClient` tồn tại.
+    - q: Model Groq nhận được gì khi bạn dùng template?
+      options:
+        - File `.st` cùng các tham số, rồi tự điền
+        - Chuỗi văn bản đã điền xong
+        - Một đối tượng Java
+        - Chỉ các tham số
+      answer: 1
+      explain: Việc điền diễn ra trong ứng dụng Spring, trước khi gửi đi.
+exercise:
+  level: 2
+  title: Email trả lời khách hàng từ template
+  scenario: Bộ phận CSKH muốn AI soạn **nháp email trả lời khiếu nại**. Nội dung hướng dẫn do team CSKH tự chỉnh, nên phải nằm trong file riêng, không nằm trong code Java.
+  requirements:
+    - 'Tạo `src/main/resources/prompts/reply-email.st` với 3 biến: `{customerName}`, `{issue}`, `{tone}`.'
+    - '`GET /api/email/reply?customerName=An&issue=...&tone=lich-su` nạp file bằng `@Value("classpath:...")` và điền 3 biến.'
+    - 'Mở rộng: thêm endpoint `/api/email/json-example` có prompt chứa ví dụ JSON `{"subject": "..."}`, dùng `StTemplateRenderer` với dấu `<` `>` để không bị lỗi.'
+  hints:
+    - '`.user(u -> u.text(resource).param("customerName", name)...)`'
+    - 'Đổi dấu phân cách theo request: `.templateRenderer(StTemplateRenderer.builder().startDelimiterToken(''<'').endDelimiterToken(''>'').build())`.'
+    - Thử quên một `.param(...)` để xem lỗi trông như thế nào. Hiểu lỗi cũng là một phần của bài học.
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/email/reply?customerName=An&issue=giao%20hang%20tre&tone=lich%20su"`'
+    expect: Một email có nhắc tên "An" và nội dung xin lỗi vì giao hàng trễ.
+  solution:
+    - file: resources/prompts/reply-email.st
+      lang: plaintext
+      code: |-
+        Bạn là nhân viên CSKH. Viết email trả lời khách hàng bằng tiếng Việt.
+        Tên khách: {customerName}
+        Vấn đề khách gặp: {issue}
+        Giọng văn: {tone}
+        Email gồm: lời chào, xin lỗi, hướng xử lý cụ thể, lời cảm ơn. Tối đa 120 từ.
+    - file: EmailController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api/email")
+        class EmailController {
+
+            private final ChatClient chatClient;
+
+            @Value("classpath:prompts/reply-email.st")
+            private Resource replyTemplate;
+
+            EmailController(ChatClient chatClient) {
+                this.chatClient = chatClient;
+            }
+
+            @GetMapping("/reply")
+            Map<String, String> reply(@RequestParam String customerName, @RequestParam String issue,
+                                      @RequestParam(defaultValue = "lịch sự") String tone) {
+                String email = chatClient.prompt()
+                        .user(u -> u.text(replyTemplate)
+                                .param("customerName", customerName)
+                                .param("issue", issue)
+                                .param("tone", tone))
+                        .call()
+                        .content();
+                return Map.of("email", email);
+            }
+
+            @GetMapping("/json-example")
+            Map<String, String> jsonExample(@RequestParam String issue) {
+                String email = chatClient.prompt()
+                        .user(u -> u.text("""
+                                Viết email ngắn về vấn đề: <issue>.
+                                Trả về đúng dạng JSON như ví dụ: {"subject": "...", "body": "..."}
+                                """).param("issue", issue))
+                        .templateRenderer(StTemplateRenderer.builder()
+                                .startDelimiterToken('<').endDelimiterToken('>').build())
+                        .call()
+                        .content();
+                return Map.of("raw", email);
+            }
+        }

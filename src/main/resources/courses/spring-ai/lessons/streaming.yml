@@ -1,0 +1,306 @@
+slug: streaming
+emoji: ⚡
+title: 'stream(): nhận từng mảnh qua SSE'
+summary: Flux, Server-Sent Events và cảm giác "AI đang gõ".
+minutes: 9
+content:
+  docs:
+    - path: api/chatclient.html#_streaming_responses
+      title: Chat Client API — Streaming Responses
+      part: full
+    - path: api/chatclient.html#_stream_return_values
+      title: Chat Client API — stream() return values
+      part: full
+    - path: api/chatclient.html#_implementation_notes
+      title: Chat Client API — Implementation Notes
+      part: full
+  skills:
+    - Stream câu trả lời qua SSE cho trải nghiệm "đang gõ"
+  problem: |-
+    Với `call()`, model viết xong **toàn bộ** câu trả lời rồi mới gửi về. Một bài viết dài có thể mất 10–20 giây, và trong suốt thời gian đó **người dùng nhìn màn hình trắng**.
+
+    Thực tế model sinh ra **từng token một**. Vậy sao không gửi ngay từng mảnh cho người dùng xem? Đó chính là **streaming**.
+  analogy:
+    emoji: 📺
+    title: Xem livestream thay vì đợi tải xong cả video
+    text: |-
+      `call()` = **tải trọn video** rồi mới xem được.
+      `stream()` = **xem trực tiếp**: hình đến tới đâu xem tới đó.
+
+      Tổng thời gian có thể như nhau, nhưng người dùng **thấy chữ đầu tiên sau chưa tới một giây**, nên cảm giác nhanh hơn hẳn.
+  concepts:
+    - term: Flux<T>
+      text: 'Kiểu dữ liệu của thư viện Reactor: một **dòng** gồm nhiều phần tử đến dần theo thời gian (khác `List` là có sẵn tất cả). Flux có tính **lười**: chưa ai đăng ký (subscribe) thì chưa chạy.'
+    - term: SSE (Server-Sent Events)
+      text: Server giữ kết nối HTTP **mở**, đẩy từng sự kiện dạng `data:...` kèm một dòng trống. Content-Type là `text/event-stream`. Chiều dữ liệu chỉ từ server xuống trình duyệt.
+    - term: stream().content()
+      text: '`Flux<String>`: mỗi phần tử là một mảnh chữ.'
+    - term: stream().chatResponse()
+      text: '`Flux<ChatResponse>`: mỗi mảnh là một ChatResponse nhỏ, có thể có metadata. Mảnh cuối thường chứa `finishReason`.'
+    - term: Bọc token trong JSON
+      text: 'Chuẩn SSE **bỏ một dấu cách ở đầu** sau `data:`. Token `" world"` sẽ thành `"world"` và chữ bị dính vào nhau. Vì vậy server bọc mỗi token thành `{"text": " world"}`.'
+    - term: TTFT
+      text: '*Time To First Token*: thời gian chờ tới chữ đầu tiên. Đây là chỉ số quan trọng nhất cho trải nghiệm người dùng.'
+    - term: stream().chatClientResponse()
+      text: '`Flux<ChatClientResponse>`: mỗi mảnh có thêm **context** của advisor (ví dụ tài liệu tìm được trong luồng RAG).'
+    - term: Lưu ý triển khai (Implementation Notes)
+      text: 'ChatClient trộn hai mô hình: **streaming chỉ chạy trên reactive stack**, nên app Servlet phải thêm `spring-boot-starter-webflux` (project này có cả `-web` lẫn `-webflux`). **Gọi thường chỉ chạy trên Servlet stack**. Tool calling là blocking. Khi tùy chỉnh HTTP client của model, phải cấu hình cả `RestClient` lẫn `WebClient`.'
+  figures:
+    - src: advisors-non-stream-vs-stream.jpg
+      docs: api/advisors.html
+      caption: 'Bên trái: gọi thường, một ChatClientResponse đi lên. Bên phải: streaming, cả chuỗi đi lên dưới dạng Flux. Advisor phải xử lý từng mảnh, không chờ đủ câu.'
+  diagram:
+    title: GET /api/spring-ai/stream/text
+    participants:
+      - id: browser
+        label: Trình duyệt
+        emoji: 🧑‍💻
+        color: info
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: browser
+        to: controller
+        label: GET /stream/text (event-stream)
+        note: Trình duyệt gửi request và báo trước là muốn nhận `text/event-stream`.
+      - from: controller
+        to: client
+        label: .stream().content()
+        note: Chọn chế độ stream thay vì `call()`.
+      - from: client
+        to: controller
+        label: Flux<String> (chưa chạy!)
+        kind: return
+        note: Nhận về ngay một `Flux`, giống một **lời hứa** sẽ có dữ liệu. Chưa có request nào tới Groq cả.
+      - from: controller
+        to: browser
+        label: 200 OK, giữ kết nối mở
+        kind: return
+        note: Spring MVC thấy kiểu trả về là Flux nên **subscribe** vào nó, gửi header ngay và **không đóng** kết nối.
+      - from: client
+        to: model
+        label: stream(Prompt)
+        note: 'Việc subscribe kích hoạt cả chuỗi: ChatClient → advisor → ChatModel.'
+      - from: model
+        to: groq
+        label: 'POST … "stream": true'
+        note: 'ChatModel gọi Groq với `stream: true`. Groq cũng trả về dạng SSE.'
+      - from: groq
+        to: browser
+        label: chunk 1 → data:{"text":"Virtual"}
+        kind: return
+        note: Mảnh đầu tiên đi ngược qua ChatModel → Flux → Controller, và **được ghi ngay** xuống kết nối dưới dạng một sự kiện SSE.
+      - from: groq
+        to: browser
+        label: chunk 2 → data:{"text":" threads"}
+        kind: return
+        note: Chú ý **dấu cách ở đầu** `" threads"`. Nhờ bọc trong JSON nên dấu cách này không bị mất.
+      - from: groq
+        to: browser
+        label: chunk 3…N
+        kind: return
+        note: Cứ thế từng mảnh một, vài chục tới vài trăm sự kiện.
+      - from: browser
+        to: browser
+        label: nối chữ lên màn hình
+        note: 'JavaScript parse từng sự kiện rồi **nối thêm** vào khung hiển thị: hiệu ứng "AI đang gõ".'
+      - from: groq
+        to: model
+        label: hết stream
+        kind: return
+        note: Groq báo đã xong.
+      - from: controller
+        to: browser
+        label: đóng kết nối
+        kind: return
+        note: Flux phát tín hiệu **complete**, Spring đóng response. Trình duyệt biết stream đã kết thúc.
+  code:
+    - file: controller/StreamingChatController.java (rút gọn)
+      code: |-
+        @GetMapping(value = "/text", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+        public Flux<Map<String, String>> streamText(@RequestParam String prompt) {
+            return this.chatClient.prompt()
+                    .user(prompt)
+                    .stream()
+                    .content()
+                    .map(token -> Map.of("text", token));
+        }
+
+        @GetMapping(value = "/chat-response", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+        public Flux<ChatResponse> streamChatResponse(@RequestParam String prompt) {
+            return this.chatClient.prompt()
+                    .user(prompt)
+                    .stream()
+                    .chatResponse();
+        }
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: '`produces = TEXT_EVENT_STREAM_VALUE`: báo Spring trả về dạng SSE.'
+        - lines:
+            - 2
+            - 2
+          text: Kiểu trả về là `Flux`. Spring tự subscribe và ghi từng phần tử thành một sự kiện.
+        - lines:
+            - 5
+            - 6
+          text: '`stream()` thay cho `call()`, và `content()` giờ trả về `Flux<String>`.'
+        - lines:
+            - 7
+            - 7
+          text: 'Bọc mỗi token vào JSON `{"text": ...}` để giữ được dấu cách ở đầu.'
+        - lines:
+            - 15
+            - 15
+          text: Mỗi sự kiện là cả một `ChatResponse`. Nặng hơn, nhưng có metadata.
+    - file: 'AI-UI/src/composables/api.js (rút gọn): trình duyệt đọc SSE'
+      lang: javascript
+      code: |-
+        const res = await fetch(url, { headers: { Accept: 'text/event-stream' } })
+        const reader = res.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        for (;;) {
+          const { value, done } = await reader.read()      // chờ mảnh tiếp theo
+          if (done) break                                    // server đóng kết nối
+          buffer += decoder.decode(value, { stream: true })
+          const events = buffer.split('\n\n')               // sự kiện ngăn nhau bởi dòng trống
+          buffer = events.pop()
+          for (const ev of events) onEvent(ev.slice(5))      // bỏ tiền tố "data:"
+        }
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: Đọc body **từng phần** thay vì chờ toàn bộ.
+        - lines:
+            - 6
+            - 7
+          text: Mỗi lần `read()` trả về những byte vừa tới. `done` nghĩa là server đã đóng kết nối, tức Flux đã complete.
+        - lines:
+            - 9
+            - 11
+          text: Cắt theo dòng trống để tách từng sự kiện SSE rồi xử lý.
+  demos:
+    - type: stream
+      id: text
+      mode: text
+      title: Xem AI "gõ" từng chunk
+      path: /api/spring-ai/stream/text
+      description: Bật **Tô màu từng chunk** để thấy mỗi sự kiện SSE mang về bao nhiêu chữ. Để ý **thời gian chờ chữ đầu tiên** so với **tổng thời gian**.
+      params:
+        - name: prompt
+          label: Prompt
+          default: Viết một đoạn văn 150 từ bằng tiếng Việt về lợi ích của Virtual Threads trong Java
+    - type: stream
+      id: cr
+      mode: chat-response
+      title: Stream ChatResponse (kèm metadata)
+      path: /api/spring-ai/stream/chat-response
+      description: Mỗi sự kiện là một JSON `ChatResponse` đầy đủ. Mở phần **sự kiện cuối cùng** để xem metadata, thường có `finishReason`.
+      params:
+        - name: prompt
+          label: Prompt
+          default: Tell me a programmer joke
+    - type: stream
+      id: ccr
+      mode: client-response
+      title: Stream ChatClientResponse
+      path: /api/spring-ai/stream/client-response
+      description: Mỗi sự kiện gồm `chatResponse` + `context`.
+      params:
+        - name: prompt
+          label: Prompt
+          default: Explain Spring AI in 3 points
+  pitfalls:
+    - Gửi token thô (không bọc JSON) qua SSE sẽ bị **mất dấu cách** ở đầu, và chữ bị dính vào nhau.
+    - 'Dùng `EventSource` của trình duyệt: khi server đóng kết nối, nó **tự kết nối lại**, tức là gọi model thêm một lần. Phải `close()` khi stream xong. (Giao diện này dùng `fetch` để tránh vấn đề đó.)'
+    - Streaming **không làm model nhanh hơn**. Nó chỉ giúp người dùng thấy kết quả sớm hơn.
+    - Quên thêm `spring-boot-starter-webflux` vào app Spring MVC thì `stream()` không dùng được, vì streaming cần reactive stack.
+  takeaways:
+    - '`stream()` → `Flux` → SSE → trình duyệt nối từng mảnh.'
+    - 'Flux là lười: phải có người subscribe thì mới chạy.'
+    - TTFT mới là chỉ số người dùng cảm nhận được.
+  quiz:
+    - q: Khi controller vừa `return` một `Flux<String>`, request đã được gửi tới Groq chưa?
+      options:
+        - Rồi, ngay khi gọi `.stream()`
+        - Chưa. Chỉ khi Spring subscribe vào Flux thì chuỗi xử lý mới chạy
+        - Rồi, ngay lúc `.user(...)`
+        - Không bao giờ
+      answer: 1
+      explain: Flux là lười (lazy). Spring MVC subscribe sau khi controller trả về.
+    - q: 'Vì sao server bọc mỗi token thành `{"text": "..."}` thay vì gửi chữ thô?'
+      options:
+        - Cho đẹp
+        - Vì chuẩn SSE bỏ một dấu cách ở đầu sau `data:`, làm mất khoảng trắng giữa các từ
+        - Vì Groq yêu cầu
+        - Để nén dữ liệu
+      answer: 1
+      explain: Ví dụ `" world"` sẽ thành `"world"`. Bọc trong JSON thì dấu cách được giữ nguyên.
+    - q: Streaming giúp cải thiện chỉ số nào rõ nhất?
+      options:
+        - Tổng số token
+        - Thời gian chờ tới chữ đầu tiên (TTFT)
+        - Độ chính xác của câu trả lời
+        - Chi phí
+      answer: 1
+      explain: Tổng thời gian gần như không đổi, nhưng người dùng thấy chữ gần như ngay lập tức.
+exercise:
+  level: 3
+  title: Kể chuyện theo thời gian thực
+  scenario: 'Ứng dụng đọc truyện cho trẻ em: chữ phải hiện ra **ngay lập tức** khi AI vừa viết, không được để bé chờ màn hình trắng.'
+  requirements:
+    - 'Thêm dependency `spring-boot-starter-webflux` (theo Implementation Notes: streaming cần reactive stack).'
+    - '`GET /api/story/stream?topic=...` trả về SSE (`text/event-stream`), mỗi sự kiện là `{"text": "..."}`.'
+    - Endpoint thứ hai `/api/story/stream-meta` trả về `Flux<ChatResponse>`. Quan sát sự kiện cuối cùng có metadata gì.
+  hints:
+    - '`@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)` và trả về `Flux<Map<String, String>>`.'
+    - '`chatClient.prompt().user(...).stream().content().map(t -> Map.of("text", t))`. Bọc trong JSON để giữ dấu cách ở đầu token.'
+    - Xem stream bằng `curl -N` (`-N` tắt bộ đệm của curl).
+  verify:
+    steps:
+      - '`curl -N "http://localhost:8080/api/story/stream?topic=con%20meo%20phi%20hanh%20gia"`'
+    expect: Các dòng `data:{"text":"..."}` hiện ra dần dần, không đợi tới cuối mới hiện một lần.
+  solution:
+    - file: StoryController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api/story")
+        class StoryController {
+
+            private final ChatClient chatClient;
+
+            StoryController(ChatClient chatClient) {
+                this.chatClient = chatClient;
+            }
+
+            @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+            Flux<Map<String, String>> stream(@RequestParam String topic) {
+                return chatClient.prompt()
+                        .user("Kể một câu chuyện ngắn 150 từ cho trẻ 6 tuổi về: " + topic)
+                        .stream()
+                        .content()
+                        .map(token -> Map.of("text", token));
+            }
+
+            @GetMapping(value = "/stream-meta", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+            Flux<ChatResponse> streamMeta(@RequestParam String topic) {
+                return chatClient.prompt().user("Một câu đố vui về " + topic).stream().chatResponse();
+            }
+        }

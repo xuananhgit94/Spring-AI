@@ -1,0 +1,302 @@
+slug: mutate-multimodel
+emoji: 🧬
+title: mutate() và chạy nhiều model
+summary: Tạo biến thể ChatClient mà không đụng bản gốc; chọn model nhanh hay model suy luận sâu.
+minutes: 7
+content:
+  docs:
+    - path: api/chatclient.html#_working_with_multiple_chat_models
+      title: Chat Client API — Working with Multiple Chat Models
+      part: full
+    - path: api/chatclient.html#_mutating_the_chatclient
+      title: Chat Client API — Mutating the ChatClient
+      part: full
+  skills:
+    - Chạy nhiều model / nhiều endpoint tương thích OpenAI trong một app
+    - Chọn model theo độ khó và chi phí
+  problem: |-
+    Một ứng dụng thật thường cần **nhiều kiểu ChatClient**: một cái trả lời bằng tiếng Pháp, một cái dùng model lớn để suy luận, một cái rẻ và nhanh để phân loại...
+
+    Copy-paste cấu hình thì rất dễ lệch nhau. Spring AI có hai công cụ: **`mutate()`** để tạo biến thể từ một client có sẵn, và **nhiều bean** với `@Qualifier` để chọn model.
+  analogy:
+    emoji: 👨‍🍳
+    title: Bản photo hợp đồng, và hai đầu bếp
+    text: |-
+      `mutate()` giống **photo một hợp đồng mẫu rồi sửa trên bản photo**: bản gốc vẫn nguyên vẹn.
+
+      Nhiều model giống quán có **hai đầu bếp**: một người **nấu nhanh** món đơn giản (gpt-oss-20b), một người **chậm mà kỹ** cho món khó (gpt-oss-120b, suy luận nhiều). Bạn chọn người tùy món.
+  concepts:
+    - term: ChatClient không đổi được (immutable)
+      text: Đã `build()` thì không sửa được nữa. An toàn khi nhiều thread dùng chung.
+    - term: mutate()
+      text: Trả về một **Builder mới** chứa toàn bộ cấu hình của client gốc. Bạn chỉnh thêm rồi `build()` ra một client mới, còn client gốc không bị ảnh hưởng.
+    - term: '@Qualifier("tên")'
+      text: Khi có nhiều bean cùng kiểu `ChatClient`, dùng tên để chọn đúng bean cần dùng.
+    - term: reasoningEffort và temperature
+      text: '`reasoningEffort` (low/high): model "nghĩ" ít hay nhiều trước khi trả lời. Nghĩ nhiều thì chậm hơn nhưng giỏi bài khó. `temperature`: độ ngẫu nhiên của câu chữ.'
+    - term: ChatClientBuilderConfigurer
+      text: Khi tự tạo Builder, dùng configurer này để **giữ lại** các cấu hình tự động của Spring Boot (observability, customizer, tool calling).
+    - term: mutate() ở mức request
+      text: 'Ngoài `ChatClient.mutate()`, request đang dựng (`ChatClientRequestSpec`) cũng có `mutate()`: trả về Builder mang **cấu hình hiện tại của request**, dùng để tạo client mới từ một request mẫu.'
+    - term: Nhiều endpoint tương thích OpenAI
+      text: Tự tạo `OpenAiChatModel.builder().options(OpenAiChatOptions.builder().baseUrl(...).apiKey(...).model(...).build()).build()` cho từng nhà cung cấp (Groq, OpenAI, Ollama…), rồi bọc bằng `ChatClient.builder(model).build()`. Tài liệu Spring AI dùng đúng ví dụ Groq + OpenAI.
+  diagram:
+    title: GET /basic/multi-model?model=reasoning
+    participants:
+      - id: browser
+        label: Trình duyệt
+        emoji: 🧑‍💻
+        color: info
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: browser
+        to: controller
+        label: ?model=reasoning
+        note: Người dùng chọn model suy luận.
+      - from: controller
+        to: controller
+        label: chọn bean
+        note: '`"fast".equalsIgnoreCase(model) ? fastGroqChatClient : reasoningGroqChatClient`. Hai bean khác nhau, đã được tạo sẵn lúc khởi động.'
+      - from: controller
+        to: client
+        label: reasoningGroq.prompt().user(…)
+        note: 'Client này có system riêng: *"advanced mathematical, architectural, and reasoning specialist"*.'
+      - from: client
+        to: model
+        label: 'options: 120b, effort=high'
+        note: '`defaultOptions` của bean ghi đè model mặc định trong yml: `openai/gpt-oss-120b`, `reasoningEffort=high`, `temperature=0.7`.'
+      - from: model
+        to: groq
+        label: model=openai/gpt-oss-120b
+        note: Cùng một `OpenAiChatModel`, nhưng **tên model trong JSON** gửi đi đã khác.
+      - from: groq
+        to: groq
+        label: suy luận lâu hơn
+        note: Model lớn và nghĩ kỹ hơn nên thường **chậm hơn** rõ rệt. Hãy so sánh thời gian ở phần chạy thử!
+      - from: groq
+        to: model
+        label: câu trả lời
+        kind: return
+        note: ''
+      - from: model
+        to: client
+        label: ChatResponse
+        kind: return
+        note: ''
+      - from: client
+        to: controller
+        label: String
+        kind: return
+        note: ''
+      - from: controller
+        to: browser
+        label: '{selectedModel, response}'
+        kind: return
+        note: ''
+  code:
+    - file: controller/BasicChatClientController.java (/mutate)
+      code: |-
+        // Use mutate() to derive a new ChatClient with an additional default system instruction
+        ChatClient derivedClient = this.defaultChatClient.mutate()
+                .defaultSystem(extraInstruction)
+                .build();
+
+        String response = derivedClient.prompt()
+                .user(message)
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: '`mutate()` sao chép toàn bộ cấu hình của `defaultChatClient` (advisor, option...) vào một Builder mới.'
+        - lines:
+            - 3
+            - 3
+          text: Đặt system mặc định mới cho **bản sao**. `defaultChatClient` gốc vẫn giữ system cũ.
+        - lines:
+            - 6
+            - 9
+          text: Dùng bản sao như bình thường.
+    - file: config/MultiModelConfig.java (rút gọn)
+      code: |-
+        @Bean(name = "reasoningGroqChatClient")
+        public ChatClient reasoningGroqChatClient(OpenAiChatModel chatModel,
+                                                  ChatClientBuilderConfigurer configurer, ...) {
+            ChatClient.Builder builder = ChatClient.builder(chatModel, ...);
+
+            return configurer.configure(builder)
+                    .defaultOptions(OpenAiChatOptions.builder()
+                            .model("openai/gpt-oss-120b")
+                            .reasoningEffort("high")
+                            .temperature(0.7)
+                            .extraBody(Map.of("include_reasoning", false)))
+                    .defaultSystem("You are an advanced mathematical, architectural, and reasoning specialist powered by Groq GPT-OSS 120B.")
+                    .build();
+        }
+      notes:
+        - lines:
+            - 6
+            - 6
+          text: '`configurer.configure(builder)` áp dụng các cấu hình tự động của Spring Boot lên Builder tự tạo.'
+        - lines:
+            - 8
+            - 10
+          text: Ghi đè model, mức suy luận và độ ngẫu nhiên cho riêng client này.
+        - lines:
+            - 11
+            - 11
+          text: Bảo Groq không gửi kèm phần "suy nghĩ nháp" (`reasoning_content`). Nếu không, phần này sẽ gây lỗi 400 khi được gửi lại trong lịch sử chat.
+  demos:
+    - type: json
+      id: multi
+      title: 'Đua tốc độ: model nhanh và model suy luận'
+      path: /api/spring-ai/basic/multi-model
+      description: Chạy **cùng một câu hỏi** với cả hai model, rồi nhìn biểu đồ thời gian bên dưới.
+      params:
+        - name: model
+          label: Model
+          type: select
+          default: fast
+          options:
+            - value: fast
+              label: '⚡ fast: gpt-oss-20b, effort low'
+            - value: reasoning
+              label: '🧠 reasoning: gpt-oss-120b, effort high'
+        - name: message
+          label: Câu hỏi
+          type: textarea
+          default: Compare quicksort vs mergesort briefly
+      presets:
+        - label: 🧮 Câu đố logic
+          values:
+            message: A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost? Explain briefly.
+      historyKey: model
+      historyLabels:
+        fast: ⚡ fast
+        reasoning: 🧠 reasoning
+    - type: json
+      id: mutate
+      title: Tạo biến thể bằng mutate()
+      path: /api/spring-ai/basic/mutate
+      params:
+        - name: extraInstruction
+          label: System mới cho bản sao
+          default: Respond strictly in French
+        - name: message
+          label: Câu hỏi
+          default: What is artificial intelligence?
+      presets:
+        - label: 🇻🇳 Tiếng Việt
+          values:
+            extraInstruction: Always answer in Vietnamese
+        - label: 🎋 Thơ lục bát
+          values:
+            extraInstruction: Answer only as a short Vietnamese luc bat poem
+        - label: 😀 Chỉ emoji
+          values:
+            extraInstruction: Answer using only emojis
+  pitfalls:
+    - Gọi `mutate()` **trong mỗi request** như ví dụ này là để minh họa. Thực tế nên tạo client biến thể **một lần** (làm bean) để tránh tạo object thừa.
+    - Tự tạo `ChatClient.builder(...)` mà quên `ChatClientBuilderConfigurer` thì sẽ mất các cấu hình tự động như observability.
+  takeaways:
+    - '`mutate()` = sao chép rồi sửa, bản gốc không đổi.'
+    - 'Nhiều model: nhiều bean `ChatClient` + `@Qualifier`.'
+    - Model lớn + suy luận nhiều = thông minh hơn nhưng chậm và đắt hơn.
+  quiz:
+    - q: Sau khi chạy `defaultChatClient.mutate().defaultSystem("Answer in French").build()`, điều gì xảy ra với `defaultChatClient`?
+      options:
+        - Nó cũng trả lời bằng tiếng Pháp
+        - Nó **không đổi gì**
+        - Nó bị hủy
+        - Nó mất hết advisor
+      answer: 1
+      explain: ChatClient là immutable. `mutate()` tạo ra một bản sao mới.
+    - q: 'Bài toán: phân loại 10.000 email/giờ thành "spam / không spam". Nên chọn client nào?'
+      options:
+        - '`reasoningGroqChatClient` (120b, effort high)'
+        - '`fastGroqChatClient` (20b, effort low)'
+        - Không quan trọng
+        - Dùng cả hai cho mỗi email
+      answer: 1
+      explain: Việc đơn giản và số lượng lớn thì ưu tiên tốc độ và chi phí.
+exercise:
+  level: 3
+  title: Chế độ chuyên gia và nhiều endpoint
+  scenario: Người dùng trả phí được trả lời bởi model lớn, kèm chỉ dẫn "chuyên gia". Người dùng miễn phí dùng model nhỏ. Ngoài ra bạn muốn tự tạo một `OpenAiChatModel` thứ hai bằng code, giống phần "Multiple OpenAI-Compatible API Endpoints" trong tài liệu.
+  requirements:
+    - Tạo bean `expertClient` bằng `chatClient.mutate()` từ client mặc định, thêm `defaultSystem` chuyên gia và `defaultOptions` model `openai/gpt-oss-120b`.
+    - '`GET /api/ask?plan=free|pro&q=...` chọn client theo `plan`, trả về cả tên client đã dùng và thời gian xử lý (ms).'
+    - 'Tạo một `OpenAiChatModel` bằng `OpenAiChatModel.builder()` với `baseUrl`, `apiKey`, `model` tự đặt, rồi bọc nó bằng `ChatClient.builder(model).build()`. Endpoint: `GET /api/ask/manual?q=...`.'
+  hints:
+    - '`OpenAiChatOptions.builder().baseUrl("https://api.groq.com/openai/v1").apiKey(System.getenv("GROQ_API_KEY")).model("openai/gpt-oss-20b").build()`'
+    - 'Tài liệu cảnh báo: `ChatClient.builder(model)` **bỏ qua** builder tự cấu hình, nên mất observability và các customizer. Muốn giữ thì dùng `ChatClientBuilderConfigurer`.'
+    - 'Đo thời gian: `long t = System.currentTimeMillis();` trước khi gọi, rồi tính hiệu sau khi gọi xong.'
+  verify:
+    steps:
+      - So sánh `/api/ask?plan=free&q=...` và `/api/ask?plan=pro&q=...` với cùng một câu hỏi khó
+      - Gọi `/api/ask/manual?q=hello`
+    expect: Bản `pro` thường chậm hơn nhưng trả lời sâu hơn. `/manual` vẫn trả lời bình thường, dù model được tạo hoàn toàn bằng code.
+  solution:
+    - file: ChatClientConfig.java (thêm bean)
+      code: |-
+        @Bean
+        ChatClient expertClient(ChatClient translatorClient) {   // any existing client works as a base
+            return translatorClient.mutate()
+                    .defaultSystem("Bạn là chuyên gia kiến trúc phần mềm. Trả lời có cấu trúc, nêu ưu/nhược điểm.")
+                    .defaultOptions(OpenAiChatOptions.builder().model("openai/gpt-oss-120b").temperature(0.7))
+                    .build();
+        }
+    - file: AskController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api/ask")
+        class AskController {
+
+            private final ChatClient basic;
+            private final ChatClient expert;
+            private final ChatClient manual;
+
+            AskController(ChatClient basic, @Qualifier("expertClient") ChatClient expert) {
+                this.basic = basic;
+                this.expert = expert;
+
+                OpenAiChatModel model = OpenAiChatModel.builder()
+                        .options(OpenAiChatOptions.builder()
+                                .baseUrl("https://api.groq.com/openai/v1")
+                                .apiKey(System.getenv("GROQ_API_KEY"))
+                                .model("openai/gpt-oss-20b")
+                                .temperature(0.5)
+                                .build())
+                        .build();
+                this.manual = ChatClient.builder(model).build();
+            }
+
+            @GetMapping
+            Map<String, Object> ask(@RequestParam(defaultValue = "free") String plan, @RequestParam String q) {
+                ChatClient client = "pro".equals(plan) ? expert : basic;
+                long start = System.currentTimeMillis();
+                String answer = client.prompt().user(q).call().content();
+                return Map.of("plan", plan, "ms", System.currentTimeMillis() - start, "answer", answer);
+            }
+
+            @GetMapping("/manual")
+            Map<String, String> manual(@RequestParam String q) {
+                return Map.of("answer", manual.prompt(q).call().content());
+            }
+        }

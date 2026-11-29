@@ -5,6 +5,17 @@ spring:
     error:
       # Let the playground UI show why a call failed (bad API key, unknown model, rate limit...)
       include-message: always
+  # PostgreSQL from compose.yaml. When the app runs locally, spring-boot-docker-compose starts the
+  # container and supplies the connection details; these values are the fallback for a DB you start yourself.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/learninghub}
+    username: ${DB_USER:learninghub}
+    password: ${DB_PASSWORD:learninghub}
+  docker:
+    compose:
+      lifecycle-management: start-only   # keep the database running after the app stops
+  flyway:
+    locations: classpath:db/migration
   ai:
     openai:
       api-key: ${GROQ_API_KEY:${OPENAI_API_KEY}}
@@ -24,6 +35,12 @@ spring:
 
 server:
   port: 8080
+
+learninghub:
+  # Until login exists, every request acts as this learner (seeded by V1__platform_schema.sql)
+  default-user-id: 00000000-0000-0000-0000-000000000001
+  # Course content (YAML) imported into the database at startup when it changed
+  content-location: classpath*:courses/*/course.yml
 
 logging:
   level:

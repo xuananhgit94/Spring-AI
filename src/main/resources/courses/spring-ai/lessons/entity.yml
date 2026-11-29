@@ -1,0 +1,322 @@
+slug: entity
+emoji: 🧩
+title: 'entity(): biến câu trả lời thành object Java'
+summary: Nhận về record, List<record> thay vì đoạn văn bản tự do.
+minutes: 9
+content:
+  docs:
+    - path: api/chatclient.html#_returning_an_entity
+      title: Chat Client API — Returning an Entity
+      part: full
+    - path: api/structured-output.html
+      title: Structured Output
+      part: partial
+  skills:
+    - Biến câu trả lời của model thành record/List an toàn (validateSchema, provider structured output)
+    - Xử lý ContentFilteredException
+  problem: |-
+    AI trả về **văn bản tự do**. Nhưng code của bạn cần **dữ liệu có cấu trúc**: lưu vào database, hiển thị lên bảng, tính toán... Tự viết *"hãy trả lời bằng JSON có các trường..."* rồi tự parse thì vừa dài dòng vừa dễ vỡ.
+
+    `.entity(MyRecord.class)` lo trọn việc đó: **bảo model trả JSON đúng mẫu → parse → trả về object Java**.
+  analogy:
+    emoji: 📝
+    title: Đưa AI một tờ phiếu điền sẵn ô
+    text: |-
+      Thay vì bảo AI *"viết thư kể cho tôi nghe"*, bạn đưa cho nó **một tờ phiếu có ô sẵn**: Mã phiếu ☐, Mức ưu tiên ☐, Các việc cần làm ☐... (**JSON Schema**, sinh tự động từ record Java).
+
+      AI điền phiếu, sau đó **nhân viên nhập liệu (OutputConverter)** chép từng ô vào object Java cho bạn.
+  concepts:
+    - term: BeanOutputConverter
+      text: Đọc record của bạn, sinh ra **JSON Schema**, thêm vào prompt câu dặn kiểu *"Your response should be in JSON format… theo schema sau"*. Nhận kết quả xong thì dùng Jackson parse thành object.
+    - term: entity(Class<T>)
+      text: 'Một object: `.entity(SupportTicketResolution.class)`.'
+    - term: entity(ParameterizedTypeReference)
+      text: 'Danh sách: `List.class` **không** chứa thông tin `<ProductRecommendation>` (Java xóa kiểu generic lúc chạy). Viết `new ParameterizedTypeReference<List<ProductRecommendation>>() {}` để giữ lại thông tin đó.'
+    - term: useProviderStructuredOutput()
+      text: Thay vì dặn bằng lời trong prompt, gửi schema qua **tính năng structured output gốc** của nhà cung cấp (`response_format`). Model bị ràng buộc chặt hơn nên tin cậy hơn.
+    - term: validateSchema()
+      text: Kiểm tra JSON nhận về theo schema. Nếu sai, Spring AI **tự gọi lại model kèm thông báo lỗi** để model tự sửa (đây là một "recursive advisor", xem Chương 4).
+    - term: Khi bộ lọc an toàn chặn
+      text: Nếu generation có category `FILTERED` và phần chữ rỗng hoặc không parse được, `entity()` ném `ContentFilteredException` (có `getFinishReason()`, `getText()`). Guardrail advisor (như SafeGuard) từ chối thì ném `GuardrailRefusalException`, là lớp con của nó, nên một `catch` bắt được cả hai.
+    - term: entity(StructuredOutputConverter)
+      text: 'Overload thứ ba: tự đưa vào một converter (ví dụ `BeanOutputConverter` tự tạo). Mọi overload `entity()` đều nhận thêm `Consumer<EntityParamSpec>` tùy chọn.'
+  figures:
+    - src: structured-output-basic.png
+      docs: api/structured-output.html
+      caption: 'entity() làm hai việc: sinh JSON Schema từ kiểu Java rồi chèn vào prompt (đường "generate"), sau đó chuyển JSON model trả về thành object (Type Converter).'
+  diagram:
+    title: .call().entity(SupportTicketResolution.class)
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: converter
+        label: OutputConverter
+        emoji: 🧩
+        color: warn
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: client
+        label: .entity(SupportTicketResolution.class)
+        note: 'Controller nói: *tôi muốn nhận về một `SupportTicketResolution`*.'
+      - from: client
+        to: converter
+        label: getFormat()
+        note: 'Converter dùng reflection đọc record: `ticketId: String`, `priority: String`, `actionItems: List<String>`... rồi sinh **JSON Schema**.'
+      - from: converter
+        to: client
+        label: chỉ dẫn định dạng + schema
+        kind: return
+        note: 'Một đoạn văn bản dặn model: *chỉ trả về JSON hợp lệ, đúng schema này, không giải thích thêm*.'
+      - from: client
+        to: model
+        label: system + user + chỉ dẫn JSON
+        note: Chỉ dẫn định dạng được **gắn thêm vào prompt**. Đây là lý do prompt tokens tăng lên so với gọi thường.
+      - from: model
+        to: groq
+        label: HTTP POST
+        note: ''
+      - from: groq
+        to: model
+        label: '''{"ticketId":"TCK-101",…}'''
+        kind: return
+        note: Với model, đây **vẫn chỉ là text**, chỉ là text có dạng JSON.
+      - from: model
+        to: client
+        label: ChatResponse
+        kind: return
+        note: ''
+      - from: client
+        to: converter
+        label: convert(text)
+        note: Đưa đoạn text cho converter.
+      - from: converter
+        to: converter
+        label: 'Jackson: JSON → record'
+        note: Parse JSON thành `SupportTicketResolution`. Nếu model trả JSON sai, lỗi sẽ xảy ra **ở đây**.
+      - from: converter
+        to: client
+        label: SupportTicketResolution
+        kind: return
+        note: ''
+      - from: client
+        to: controller
+        label: object Java
+        kind: return
+        note: Controller nhận về object kiểu mạnh. Spring lại chuyển nó thành JSON để trả cho trình duyệt.
+  code:
+    - file: model/SupportTicketResolution.java
+      code: |-
+        public record SupportTicketResolution(
+                String ticketId,
+                String issueCategory,
+                String priority,
+                String summary,
+                List<String> actionItems,
+                String assignedDepartment
+        ) {}
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: Một **record** bình thường. Không cần annotation gì đặc biệt.
+        - lines:
+            - 2
+            - 7
+          text: Tên field trở thành tên trường trong JSON Schema. **Đặt tên rõ nghĩa** để model hiểu cần điền gì.
+    - file: controller/ResponseMappingController.java
+      code: |-
+        // 1 object
+        return this.chatClient.prompt()
+                .system("You are an IT Support triage manager. Classify the customer complaint and generate an action plan.")
+                .user(u -> u.text("""
+                        Analyze customer ticket:
+                        Ticket ID: {ticketId}
+                        Complaint: {customerComplaint}
+                        """)
+                        .param("ticketId", ticketId)
+                        .param("customerComplaint", customerComplaint))
+                .call()
+                .entity(SupportTicketResolution.class);
+
+        // List<T>
+        return this.chatClient.prompt()
+                .system("You are a professional e-commerce product advisor.")
+                .user(u -> u.text("Generate a list of 3 top recommended products for category: {category} within budget: ${budget}")
+                        .param("category", category)
+                        .param("budget", budget))
+                .call()
+                .entity(new ParameterizedTypeReference<List<ProductRecommendation>>() {});
+
+        // Chế độ chặt chẽ
+        .entity(SupportTicketResolution.class, spec -> spec
+                .useProviderStructuredOutput()
+                .validateSchema());
+      notes:
+        - lines:
+            - 12
+            - 12
+          text: Một dòng là có object. Không cần tự viết chỉ dẫn JSON trong prompt.
+        - lines:
+            - 21
+            - 21
+          text: Dấu `{}` ở cuối tạo ra một **lớp con ẩn danh**. Đây là mẹo để Java giữ lại kiểu `List<ProductRecommendation>` lúc chạy.
+        - lines:
+            - 24
+            - 26
+          text: '`EntityParamSpec`: gửi schema qua API structured output của nhà cung cấp, và kiểm tra kết quả theo schema.'
+  demos:
+    - type: json
+      id: single
+      title: 'Một object: phân loại ticket hỗ trợ'
+      path: /api/spring-ai/response/entity-single
+      view: ticket
+      params:
+        - name: ticketId
+          label: Mã ticket
+          default: TCK-101
+        - name: customerComplaint
+          label: Phàn nàn của khách
+          type: textarea
+          default: User cannot reset password via SMS code. Phone number carrier returns 504.
+      presets:
+        - label: 💳 Lỗi thanh toán
+          values:
+            ticketId: TCK-202
+            customerComplaint: Bị trừ tiền 2 lần khi thanh toán đơn hàng bằng thẻ Visa
+        - label: 📦 Giao sai hàng
+          values:
+            ticketId: TCK-303
+            customerComplaint: Đặt áo size M nhưng nhận size XL, cần đổi gấp trước thứ 6
+    - type: json
+      id: list
+      title: 'Danh sách: gợi ý sản phẩm'
+      path: /api/spring-ai/response/entity-list
+      view: products
+      params:
+        - name: category
+          label: Danh mục
+          default: Gaming Laptops
+        - name: budget
+          label: Ngân sách (USD)
+          type: number
+          default: 1500
+      presets:
+        - label: 🎧 Tai nghe
+          values:
+            category: Wireless Headphones
+            budget: 300
+        - label: ⌨️ Bàn phím cơ
+          values:
+            category: Mechanical Keyboards
+            budget: 150
+    - type: json
+      id: specs
+      title: 'Chế độ chặt: provider structured output + validate'
+      path: /api/spring-ai/response/entity-specs
+      view: ticket
+      params:
+        - name: ticketId
+          label: Mã ticket
+          default: TCK-505
+        - name: issue
+          label: Vấn đề
+          type: textarea
+          default: Payment failed on checkout step. Gateway reported INVALID_PAYMENT_NONCE.
+  pitfalls:
+    - Model vẫn **có thể** trả JSON sai (thiếu ngoặc, thêm lời giải thích). Khi đó `entity()` ném exception. Chế độ `useProviderStructuredOutput()` và `validateSchema()` giảm rủi ro này đáng kể.
+    - Không bắt `ContentFilteredException` thì một câu hỏi "nhạy cảm" có thể làm endpoint trả lỗi 500 khó hiểu.
+    - Viết `entity(List.class)` thì nhận về `List<LinkedHashMap>` chứ không phải `List<ProductRecommendation>`.
+    - '`entity()` trả về object nhưng **mất thông tin token**. Bài tiếp theo sẽ giải quyết.'
+  takeaways:
+    - Record Java → JSON Schema → prompt → JSON → record.
+    - Danh sách thì dùng `ParameterizedTypeReference`.
+    - Cần độ tin cậy cao thì dùng `useProviderStructuredOutput()` + `validateSchema()`.
+  quiz:
+    - q: Vì sao cần `new ParameterizedTypeReference<List<ProductRecommendation>>() {}` thay vì `List.class`?
+      options:
+        - Vì `List.class` chậm hơn
+        - Vì lúc chạy Java xóa kiểu generic, `List.class` không biết phần tử là `ProductRecommendation`
+        - Vì Groq yêu cầu
+        - Vì record không hỗ trợ List
+      answer: 1
+      explain: Hiện tượng này gọi là type erasure. Lớp con ẩn danh `{}` giữ lại thông tin generic.
+    - q: Với `entity()` ở chế độ mặc định, làm sao model biết phải trả JSON theo mẫu nào?
+      options:
+        - Model tự đoán
+        - Spring AI gắn thêm chỉ dẫn định dạng + JSON Schema (sinh từ record) vào prompt
+        - Groq đọc code Java
+        - Do `temperature = 0`
+      answer: 1
+      explain: Vì vậy prompt tokens tăng lên khi bạn dùng `entity()`.
+    - q: Lỗi parse JSON (nếu có) xảy ra ở đâu?
+      options:
+        - Trên server Groq
+        - Trong trình duyệt
+        - Trong ứng dụng Spring, lúc OutputConverter chuyển text thành object
+        - Lúc build Maven
+      answer: 2
+      explain: Groq chỉ trả text. Việc chuyển text thành object diễn ra trong ứng dụng của bạn.
+exercise:
+  level: 3
+  title: Trích xuất hóa đơn thành object
+  scenario: Kế toán dán đoạn văn bản từ email hóa đơn. Hệ thống cần **record Java** để lưu vào database, không phải đoạn văn bản tự do.
+  requirements:
+    - Tạo `record InvoiceItem(String name, int quantity, double unitPrice)` và `record Invoice(String vendor, String currency, List<InvoiceItem> items, double total)`.
+    - '`POST /api/invoice/extract` nhận body là text thuần, trả về `Invoice`.'
+    - 'Bật chế độ chặt: `useProviderStructuredOutput()` + `validateSchema()`.'
+    - Bắt `ContentFilteredException` (khi bộ lọc an toàn chặn), trả lỗi 422 kèm `getFinishReason()`.
+  hints:
+    - '`.call().entity(Invoice.class, spec -> spec.useProviderStructuredOutput().validateSchema())`'
+    - Theo tài liệu, `validateSchema()` kiểm tra JSON theo schema và **tự gọi lại model** kèm thông báo lỗi khi không khớp.
+    - 'Nhận text thuần: `@PostMapping(consumes = "text/plain") Invoice extract(@RequestBody String text)`.'
+  verify:
+    steps:
+      - '`curl -X POST -H "Content-Type: text/plain" --data "Cong ty ABC: 2 ban phim gia 25 USD, 1 chuot 15 USD" http://localhost:8080/api/invoice/extract`'
+    expect: JSON có `vendor` là "Cong ty ABC", 2 phần tử trong `items`, và `total` = 65.
+  solution:
+    - file: Invoice.java + InvoiceController.java
+      code: |-
+        record InvoiceItem(String name, int quantity, double unitPrice) {}
+
+        record Invoice(String vendor, String currency, List<InvoiceItem> items, double total) {}
+
+        @RestController
+        @RequestMapping("/api/invoice")
+        class InvoiceController {
+
+            private final ChatClient chatClient;
+
+            InvoiceController(ChatClient chatClient) {
+                this.chatClient = chatClient;
+            }
+
+            @PostMapping(value = "/extract", consumes = "text/plain")
+            Invoice extract(@RequestBody String text) {
+                try {
+                    return chatClient.prompt()
+                            .system("Extract the invoice data. Compute total = sum(quantity * unitPrice).")
+                            .user(text)
+                            .call()
+                            .entity(Invoice.class, spec -> spec
+                                    .useProviderStructuredOutput()
+                                    .validateSchema());
+                } catch (ContentFilteredException e) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                            "Bị chặn bởi bộ lọc an toàn: " + e.getFinishReason());
+                }
+            }
+        }

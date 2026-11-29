@@ -1,0 +1,264 @@
+slug: big-picture
+emoji: 🗺️
+title: 'Getting Started: một request đi đâu, về đâu?'
+summary: Hành trình của một request từ trình duyệt tới AI rồi quay về.
+minutes: 6
+content:
+  docs:
+    - path: api/chatclient.html#_creating_a_chatclient
+      title: Chat Client API — Creating a ChatClient
+      part: partial
+  skills:
+    - Lần theo một request từ Controller qua ChatClient, Advisor, ChatModel tới nhà cung cấp
+    - Xem được chính xác prompt thật gửi tới model (debug)
+  problem: |-
+    Gọi AI (LLM) thực chất chỉ là **gửi một HTTP request chứa JSON** tới máy chủ của nhà cung cấp (ở đây là Groq) và nhận về JSON chứa câu trả lời.
+
+    Nếu tự làm bằng tay, bạn phải tự lo: ghép JSON đúng định dạng, gắn API key, parse kết quả, xử lý lỗi, đếm token... Và nếu mai đổi sang nhà cung cấp khác thì phải sửa lại hết.
+
+    **Spring AI** làm phần việc nhàm chán đó. Bạn chỉ cần nói *"hỏi giúp tôi câu này"*.
+  analogy:
+    emoji: 🏨
+    title: Giống như nhờ lễ tân khách sạn gọi điện giúp
+    text: Bạn (**Controller**) đưa câu hỏi cho **lễ tân (ChatClient)**. Lễ tân chuyển qua **bộ phận kiểm soát (Advisors)** để ghi sổ, bấm giờ. Sau đó **tổng đài viên (ChatModel)** biết cách nói "đúng ngôn ngữ" của bên kia, sẽ quay số gọi **chuyên gia (Groq LLM)**. Câu trả lời đi ngược lại đúng con đường đó về tay bạn.
+  concepts:
+    - term: LLM (Large Language Model)
+      text: Mô hình AI đã "đọc" lượng văn bản khổng lồ. Nó không tra cứu gì cả, nó **đoán từ tiếp theo** dựa trên những gì đã có, lặp đi lặp lại cho tới khi xong câu trả lời.
+    - term: Token
+      text: Mảnh chữ mà LLM đọc và viết, thường cỡ một từ ngắn hoặc một phần của từ. Nhà cung cấp tính tiền và giới hạn tốc độ **theo token**, không theo số câu.
+    - term: Prompt và Message
+      text: 'Prompt là toàn bộ thứ gửi cho model, gồm nhiều **Message**: `system` (quy tắc, vai trò), `user` (câu hỏi), `assistant` (câu model đã trả lời trước đó).'
+    - term: ChatModel và ChatClient
+      text: '`ChatModel` là lớp thấp, biết cách nói chuyện với một nhà cung cấp cụ thể. `ChatClient` là lớp cao, dùng API dạng chuỗi (fluent) cho dễ viết, kèm advisor, template, ép kiểu kết quả... **Bạn sẽ dùng ChatClient gần như mọi lúc.**'
+    - term: Groq
+      text: Nhà cung cấp chạy model rất nhanh. API của Groq **tương thích chuẩn OpenAI**, nên project dùng `spring-ai-starter-model-openai` và chỉ đổi `base-url` sang Groq.
+  diagram:
+    title: Hành trình của GET /api/spring-ai/basic/simple
+    participants:
+      - id: browser
+        label: Trình duyệt
+        emoji: 🧑‍💻
+        color: info
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: advisors
+        label: Advisors
+        emoji: 🛡️
+        color: warn
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: browser
+        to: controller
+        label: GET /basic/simple?message=…
+        note: Trình duyệt gửi một HTTP request bình thường, giống mọi REST API khác. Ở phía server chưa có gì "AI" cả.
+      - from: controller
+        to: client
+        label: prompt().user(msg).call()
+        note: 'Controller **không tự gọi Groq**. Nó chỉ "dặn" ChatClient: *đây là câu hỏi của người dùng, gọi model giúp tôi và chờ kết quả*.'
+      - from: client
+        to: advisors
+        label: before(request)
+        note: 'Trước khi gửi đi, request đi qua **chuỗi advisor**. Ở client mặc định có 2 advisor: `ExecutionTimeLoggingAdvisor` (bấm giờ) và `SimpleLoggerAdvisor` (ghi log).'
+      - from: advisors
+        to: model
+        label: Prompt [system, user]
+        note: Prompt cuối cùng gồm **system message** ("You are a helpful… Assistant") lấy từ cấu hình mặc định, và **user message** là câu hỏi của bạn.
+      - from: model
+        to: groq
+        label: POST /chat/completions
+        note: '`OpenAiChatModel` dịch Prompt thành JSON theo chuẩn OpenAI, gắn header `Authorization: Bearer <GROQ_API_KEY>` rồi gửi tới `api.groq.com`.'
+      - from: groq
+        to: groq
+        label: sinh từng token
+        note: 'Trên máy chủ Groq, model đoán **từng token một**: token sau dựa vào tất cả token trước. Đây là phần tốn thời gian nhất.'
+      - from: groq
+        to: model
+        label: JSON {choices, usage}
+        kind: return
+        note: Groq trả về JSON gồm câu trả lời (`choices`) và số token đã dùng (`usage`).
+      - from: model
+        to: advisors
+        label: ChatResponse
+        kind: return
+        note: ChatModel chuyển JSON thành đối tượng Java `ChatResponse`, vì code Java không muốn làm việc với JSON thô.
+      - from: advisors
+        to: client
+        label: after(response)
+        kind: return
+        note: 'Advisor chạy nửa sau: ghi log câu trả lời và in ra **thời gian xử lý** (bạn sẽ thấy trong console của IntelliJ).'
+      - from: client
+        to: controller
+        label: .content() → String
+        kind: return
+        note: '`.content()` bóc lấy **đúng phần chữ** trong ChatResponse. Controller nhận về một `String` bình thường.'
+      - from: controller
+        to: browser
+        label: '{"completion": "…"}'
+        kind: return
+        note: Controller bọc chuỗi vào `Map`, Spring tự đổi thành JSON trả cho trình duyệt. Xong một vòng!
+  code:
+    - file: src/main/resources/application.yml
+      lang: yaml
+      code: |-
+        spring:
+          ai:
+            openai:
+              api-key: ${GROQ_API_KEY:${OPENAI_API_KEY}}
+              base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+              chat:
+                model: ${GROQ_MODEL:openai/gpt-oss-20b}
+                temperature: 0.7
+      notes:
+        - lines:
+            - 3
+            - 3
+          text: Dùng cấu hình của **OpenAI** vì Groq nói chuyện theo đúng chuẩn API của OpenAI.
+        - lines:
+            - 4
+            - 4
+          text: API key lấy từ **biến môi trường** `GROQ_API_KEY`, không ghi thẳng vào file (để không lộ khi push lên GitHub).
+        - lines:
+            - 5
+            - 5
+          text: 'Mấu chốt: đổi địa chỉ gọi từ OpenAI sang **Groq**.'
+        - lines:
+            - 7
+            - 8
+          text: 'Model mặc định và `temperature`: số càng cao thì câu trả lời càng "bay bổng", càng thấp thì càng ổn định, ít bất ngờ.'
+    - file: config/ChatClientConfig.java
+      code: |-
+        @Bean
+        @Primary
+        public ChatClient defaultChatClient(ChatClient.Builder builder, ExecutionTimeLoggingAdvisor executionTimeAdvisor) {
+            return builder
+                    .defaultSystem(s -> s.text("You are a helpful and intelligent AI Enterprise Assistant.")
+                            .metadata("systemRole", "general-assistant")
+                            .metadata("version", "1.0"))
+                    .defaultUser(u -> u.text("Hello")
+                            .metadata("clientType", "web-portal"))
+                    .defaultAdvisors(
+                            new SimpleLoggerAdvisor(),
+                            executionTimeAdvisor
+                    )
+                    .build();
+        }
+      notes:
+        - lines:
+            - 1
+            - 2
+          text: Tạo một bean `ChatClient`. `@Primary` nghĩa là chỗ nào cần `ChatClient` mà **không ghi rõ `@Qualifier`** thì Spring đưa cái này.
+        - lines:
+            - 3
+            - 3
+          text: '`ChatClient.Builder` do Spring Boot **tự tạo sẵn** từ cấu hình trong `application.yml`. Bạn chỉ việc nhận về và tùy chỉnh thêm.'
+        - lines:
+            - 5
+            - 7
+          text: '**System message mặc định**: mọi câu hỏi đi qua client này đều được gửi kèm câu này.'
+        - lines:
+            - 10
+            - 13
+          text: 'Hai **advisor mặc định**: ghi log và đo thời gian. Chúng chạy với mọi request của client này (xem Chương 4).'
+  demos:
+    - type: json
+      id: simple
+      title: Gửi câu hỏi đầu tiên
+      path: /api/spring-ai/basic/simple
+      description: 'Bấm gửi, rồi mở **console của IntelliJ**: bạn sẽ thấy log `[Advisor:Before]` và `[Advisor:After] LLM Call completed in … ms` do advisor in ra.'
+      params:
+        - name: message
+          label: Câu hỏi
+          type: textarea
+          default: Giải thích Spring AI trong 2 câu, bằng tiếng Việt
+      presets:
+        - label: 🇻🇳 Hỏi tiếng Việt
+          values:
+            message: Token trong LLM là gì? Trả lời ngắn gọn bằng tiếng Việt
+        - label: 🧒 Giải thích cho trẻ 10 tuổi
+          values:
+            message: Explain what an LLM is to a 10 year old, in Vietnamese
+  takeaways:
+    - Controller không gọi AI trực tiếp. **ChatClient** lo việc đó, **ChatModel** là lớp thực sự gửi HTTP.
+    - Request đi qua **advisor** cả lúc đi lẫn lúc về.
+    - 'Prompt = danh sách message: `system` + `user` (+ `assistant` nếu có lịch sử).'
+  quiz:
+    - q: Trong project này, thành phần nào **thực sự gửi HTTP request** tới máy chủ Groq?
+      options:
+        - Controller
+        - ChatClient
+        - '`ChatModel` (`OpenAiChatModel`)'
+        - Trình duyệt
+      answer: 2
+      hint: ChatClient chỉ là lớp "dễ dùng" ở phía trên. Ai là lớp biết nói chuyện với nhà cung cấp?
+      explain: ChatClient dựng Prompt và điều phối advisor, còn `OpenAiChatModel` mới là lớp chuyển Prompt thành JSON và gọi API.
+    - q: Vì sao dùng `spring-ai-starter-model-openai` mà vẫn gọi được **Groq**?
+      options:
+        - Groq là công ty con của OpenAI
+        - API của Groq tương thích chuẩn OpenAI, chỉ cần đổi `base-url`
+        - Spring AI tự đoán nhà cung cấp
+        - Không gọi được, project đang gọi OpenAI
+      answer: 1
+      explain: Nhiều nhà cung cấp (Groq, Ollama, LM Studio…) dùng chung "ngôn ngữ" API của OpenAI, nên chỉ cần đổi địa chỉ và key.
+    - q: Nhà cung cấp LLM thường tính tiền và giới hạn tốc độ dựa trên đơn vị nào?
+      options:
+        - Số request
+        - Số câu
+        - Số **token**
+        - Số giây chạy
+      answer: 2
+      explain: Cả đầu vào (prompt) và đầu ra (completion) đều được đếm bằng token. Chương 2 sẽ cho bạn xem con số này.
+exercise:
+  level: 1
+  title: Nhìn tận mắt prompt thật gửi tới model
+  scenario: |-
+    Lỗi khó nhất của ứng dụng AI là **không biết model thực sự nhận được gì**: system prompt nào, lịch sử nào, option nào.
+    Người học lâu tháng vẫn đoán mò; bạn sẽ **nhìn tận mắt**. Kỹ năng này dùng để debug mọi chương sau (memory, RAG, tool).
+  requirements:
+    - Trong `my-ai-app`, thêm `SimpleLoggerAdvisor` vào ChatClient và bật log `org.springframework.ai.chat.client.advisor` ở mức `DEBUG`.
+    - 'Đặt `defaultSystem("Bạn là trợ lý ngắn gọn, trả lời tối đa 2 câu.")`, gọi `/api/hello`, rồi tìm trong log: **system message**, **user message**, **tên model**, **temperature**.'
+    - Thêm `.system("Trả lời bằng tiếng Anh")` cho riêng một request và chứng minh bằng log rằng system mặc định đã bị **thay**, không phải cộng thêm.
+    - 'Viết 3 dòng ghi chú (comment hoặc README): request đi qua những thành phần nào, theo thứ tự nào.'
+  hints:
+    - '`builder.defaultAdvisors(new SimpleLoggerAdvisor()).build()`; trong `application.yml`: `logging.level.org.springframework.ai.chat.client.advisor: DEBUG`.'
+    - Log `request:` chứa toàn bộ `ChatClientRequest` (prompt gồm các message và options); log `response:` chứa `ChatResponse`.
+  verify:
+    steps:
+      - Gọi `/api/hello?name=Lan` rồi đọc console.
+      - Gọi request có `.system(...)` riêng rồi so sánh hai dòng log `request:`.
+    expect: Bạn chỉ ra được chính xác system/user message và options trong log; với request thứ hai, system mặc định **không còn** trong prompt.
+  solution:
+    - file: HelloController.java (phần thay đổi) + application.yml
+      code: |-
+        HelloController(ChatClient.Builder builder) {
+            this.chatClient = builder
+                    .defaultSystem("Bạn là trợ lý ngắn gọn, trả lời tối đa 2 câu.")
+                    .defaultAdvisors(new SimpleLoggerAdvisor())
+                    .build();
+        }
+
+        @GetMapping("/hello/en")
+        String helloEn(@RequestParam String name) {
+            return chatClient.prompt()
+                    .system("Trả lời bằng tiếng Anh")   // replaces the default system text
+                    .user("Chào " + name)
+                    .call()
+                    .content();
+        }
+
+        // application.yml
+        // logging:
+        //   level:
+        //     org.springframework.ai.chat.client.advisor: DEBUG

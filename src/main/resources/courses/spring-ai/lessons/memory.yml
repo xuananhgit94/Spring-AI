@@ -1,0 +1,291 @@
+slug: memory
+emoji: 📒
+title: 'Session Memory: giúp AI "nhớ"'
+summary: LLM không nhớ gì giữa hai request. Session lưu hội thoại và gửi lại cho model.
+minutes: 9
+content:
+  docs:
+    - path: api/session.html
+      title: Session Memory
+      part: partial
+    - path: api/chat-memory.html
+      title: Chat Memory (deprecated)
+      part: partial
+    - path: api/chatclient.html#_chat_memory
+      title: Chat Client API — Chat Memory
+      part: full
+  skills:
+    - Cho ứng dụng "nhớ" hội thoại theo session, có cửa sổ prompt
+  problem: |-
+    Thử nói *"Tôi tên Alex"*, rồi ở request sau hỏi *"Tôi tên gì?"*. Nếu không có gì hỗ trợ, AI sẽ **không biết**.
+
+    Lý do: LLM **không có trạng thái** (stateless). Mỗi request là một cuộc gặp hoàn toàn mới. Cảm giác "nó nhớ" trong ChatGPT thực ra là vì **lịch sử được gửi lại** trong mỗi request.
+
+    Lưu ý phiên bản: từ Spring AI 2.1.0, API cũ (`ChatMemory`, `MessageChatMemoryAdvisor`) đã **deprecated** và sẽ bị xóa ở 3.0.0. Project dùng API thay thế là **Session Memory**.
+  analogy:
+    emoji: 📔
+    title: Người hay quên và cuốn nhật ký chỉ ghi thêm
+    text: |-
+      Model giống một người **mỗi lần gặp lại đều quên sạch**. Giải pháp: một **cuốn nhật ký** (session) mà ta **chỉ ghi thêm, không bao giờ xé trang**, cùng một **trợ lý** (`SessionAdvisors`).
+
+      Trước mỗi câu hỏi, trợ lý **đọc lại 20 dòng gần nhất** cho người đó nghe. Sau mỗi câu trả lời, trợ lý **ghi thêm** vào sổ. Mỗi cuộc hội thoại có một cuốn riêng, tìm theo **session id**.
+  concepts:
+    - term: Stateless
+      text: Model không lưu gì giữa các request. Mọi "trí nhớ" đều do ứng dụng gửi kèm trong prompt.
+    - term: Session và SessionService
+      text: 'Mỗi cuộc hội thoại là một **session**: một nhật ký sự kiện chỉ ghi thêm. `SessionService` (`DefaultSessionService`) dùng để đọc, ghi, xóa. Project dùng `InMemorySessionRepository`, nên **khởi động lại là mất hết**. Muốn lưu bền thì dùng `JdbcSessionRepository` (starter `spring-ai-starter-model-session-jdbc`).'
+    - term: SessionAdvisors
+      text: '`SessionAdvisors.builder(sessionService).build()` trả về **danh sách 2 advisor**: `SessionTurnAdvisor` ghi trọn từng lượt (kể cả các bước gọi tool) và `SessionMemoryAdvisor` đưa lịch sử vào prompt. Cả hai có order rất nhỏ, nên nằm **ngoài** vòng lặp tool.'
+    - term: Cửa sổ prompt
+      text: '`.memory(m -> m.eventFilter(EventFilter.lastN(20)))`: chỉ **20 message gần nhất** được đưa vào prompt, còn nhật ký vẫn giữ **toàn bộ**. Đây là khác biệt lớn với `MessageWindowChatMemory` cũ, vốn xóa bớt message cũ khỏi bộ nhớ.'
+    - term: Session id bắt buộc
+      text: 'Mỗi request phải có `.advisors(SessionAdvisors.session(id))`. Thiếu thì ném `IllegalStateException: No session ID found…`, vì không có "session mặc định" dùng chung. Session chưa tồn tại sẽ được **tự tạo** ở lần dùng đầu.'
+    - term: Chuyển từ API cũ
+      text: '`MessageChatMemoryAdvisor.builder(chatMemory)` → `SessionAdvisors.builder(sessionService)`; `chatMemory.get / clear` → `sessionService.getActiveMessages / delete`; `InMemoryChatMemoryRepository` → `InMemorySessionRepository`; `maxMessages` → `EventFilter.lastN` hoặc compaction.'
+  diagram:
+    title: 'Lượt 2: "Tôi tên gì?"'
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: memAdv
+        label: SessionAdvisors
+        emoji: 🧷
+        color: warn
+      - id: memory
+        label: SessionService
+        emoji: 📒
+        color: info
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: memAdv
+        label: advisors(SessionAdvisors.session("conv-001"))
+        note: Controller cho biết đang ở session nào. Thiếu dòng này sẽ có lỗi ngay.
+      - from: memAdv
+        to: memory
+        label: đọc 20 message gần nhất
+        note: Tìm (hoặc tạo) session `conv-001`, rồi lấy phần lịch sử nằm trong cửa sổ `EventFilter.lastN(20)`.
+      - from: memory
+        to: memAdv
+        label: '[USER: Tôi tên Alex, ASSISTANT: Chào Alex!]'
+        kind: return
+        note: Lịch sử của lượt 1.
+      - from: memAdv
+        to: memory
+        label: 'ghi thêm USER: Tôi tên gì?'
+        note: Câu hỏi được ghi vào nhật ký **trước** khi gọi model. Nên dù model lỗi, câu hỏi vẫn được lưu.
+      - from: memAdv
+        to: groq
+        label: system + LỊCH SỬ + câu hỏi mới
+        note: '**Mấu chốt**: Groq nhận được **cả** đoạn hội thoại trước đó. Vì vậy prompt tokens tăng dần sau mỗi lượt (tới khi chạm cửa sổ 20).'
+      - from: groq
+        to: memAdv
+        label: '"Bạn tên Alex."'
+        kind: return
+        note: Model "nhớ", thực ra là vì nó vừa **được đọc lại** lịch sử.
+      - from: memAdv
+        to: memory
+        label: 'ghi thêm ASSISTANT: Bạn tên Alex.'
+        note: Ghi câu trả lời vào nhật ký cho lượt sau.
+      - from: memAdv
+        to: controller
+        label: String
+        kind: return
+        note: ''
+  code:
+    - file: config/ChatClientConfig.java
+      code: |-
+        @Bean
+        public SessionService sessionService() {
+            return DefaultSessionService.builder()
+                    .sessionRepository(InMemorySessionRepository.builder().build())
+                    .build();
+        }
+
+        public static List<Advisor> sessionAdvisors(SessionService sessionService) {
+            return SessionAdvisors.builder(sessionService)
+                    .memory(m -> m.eventFilter(EventFilter.lastN(MEMORY_WINDOW)))
+                    .build();
+        }
+      notes:
+        - lines:
+            - 3
+            - 5
+          text: Một `SessionService` dùng chung cho cả ứng dụng.
+        - lines:
+            - 4
+            - 4
+          text: Lưu trong RAM, chỉ hợp cho demo và test.
+        - lines:
+            - 9
+            - 9
+          text: Tạo cặp advisor của session (turn + memory).
+        - lines:
+            - 10
+            - 10
+          text: 'Cửa sổ prompt: `MEMORY_WINDOW = 20` message gần nhất.'
+    - file: controller/AdvisorAndMemoryController.java
+      code: |-
+        // /memory-chat
+        String response = this.defaultChatClient.prompt()
+                .advisors(a -> a.advisors(ChatClientConfig.sessionAdvisors(this.sessionService)))
+                .advisors(SessionAdvisors.session(conversationId))
+                .user(message)
+                .call()
+                .content();
+
+        // /memory-history: read or clear the stored conversation
+        if (this.sessionService.findById(conversationId) == null) {
+            return List.of();                                   // unknown session: nothing stored yet
+        }
+        List<Message> history = this.sessionService.getActiveMessages(conversationId);
+        this.sessionService.delete(conversationId);             // when clear=true
+      notes:
+        - lines:
+            - 3
+            - 3
+          text: Gắn cặp advisor session cho request này.
+        - lines:
+            - 4
+            - 4
+          text: '**Bắt buộc**: session id của cuộc hội thoại.'
+        - lines:
+            - 10
+            - 12
+          text: '`findById` trả về `null` nếu session chưa từng được dùng.'
+        - lines:
+            - 13
+            - 14
+          text: Đọc toàn bộ nhật ký (panel 📒 bên dưới), hoặc xóa session.
+  demos:
+    - type: chat
+      id: mem
+      title: Thử thách trí nhớ
+      path: /api/spring-ai/advisor/memory-chat
+      replyKey: latestResponse
+      convPrefix: conv
+      historyPath: /api/spring-ai/advisor/memory-history
+      description: 'Kịch bản gợi ý: **(1)** giới thiệu bản thân → **(2)** hỏi lại → **(3)** bấm **🔀 ID mới** rồi hỏi lại lần nữa → **(4)** quay về ID cũ hoặc bấm **🧹 Xóa**. Quan sát panel 📒 thay đổi sau mỗi bước.'
+      suggestions:
+        - Xin chào, tôi tên Alex và tôi thích lập trình Java
+        - Tôi tên gì và tôi thích gì?
+        - Tóm tắt những gì tôi đã kể cho bạn
+      windowSize: 20
+  pitfalls:
+    - 'Quên `.advisors(SessionAdvisors.session(id))` thì gặp `IllegalStateException: No session ID found`.'
+    - Hai người dùng chung một session id sẽ **thấy lịch sử của nhau**. Hãy sinh id theo user/phiên.
+    - 'Cửa sổ prompt không làm nhật ký nhỏ lại: in-memory vẫn giữ **mọi** message trong RAM cho tới khi bạn `delete` hoặc khởi động lại.'
+    - Vẫn dùng `ChatMemory` / `MessageChatMemoryAdvisor` trên 2.1.x thì chạy được, nhưng sẽ hỏng khi lên 3.0.0.
+  takeaways:
+    - LLM không nhớ gì. "Trí nhớ" = gửi lại lịch sử trong mỗi request.
+    - Session = nhật ký chỉ ghi thêm; cửa sổ prompt quyết định model thấy bao nhiêu.
+    - Mỗi request phải mang session id.
+  quiz:
+    - q: Vì sao model "nhớ" được tên bạn ở lượt chat thứ hai?
+      options:
+        - Groq lưu lịch sử theo API key
+        - Session advisor gửi kèm lịch sử hội thoại trong prompt
+        - Model tự học từ lượt 1
+        - Do cookie của trình duyệt
+      answer: 1
+      explain: Model vẫn stateless. Ứng dụng gửi lại lịch sử mỗi lần.
+    - q: Sau 15 lượt chat (30 message) với `EventFilter.lastN(20)`, điều gì xảy ra?
+      options:
+        - 10 message cũ nhất bị xóa khỏi bộ nhớ
+        - Nhật ký vẫn giữ đủ 30 message, nhưng prompt chỉ mang 20 message gần nhất
+        - Ứng dụng báo lỗi
+        - Model thấy cả 30 message
+      answer: 1
+      explain: Session là nhật ký chỉ ghi thêm. Cửa sổ chỉ quyết định phần nào được gửi cho model.
+    - q: Gọi ChatClient có session advisors nhưng quên `SessionAdvisors.session(id)` thì sao?
+      options:
+        - Dùng session mặc định "default"
+        - Ném `IllegalStateException` vì không có session id
+        - Chạy bình thường nhưng không nhớ
+        - Tự sinh id ngẫu nhiên
+      answer: 1
+      explain: Không có session dùng chung mặc định, vì như vậy sẽ trộn lịch sử của nhiều người dùng.
+exercise:
+  level: 4
+  title: Gia sư nhớ học viên (Session Memory)
+  scenario: 'App gia sư tiếng Anh: mỗi học viên có một cuộc hội thoại riêng, và gia sư phải nhớ tên, trình độ và lỗi hay mắc của học viên.'
+  requirements:
+    - Thêm dependency `spring-ai-session-advisor`. Tạo bean `SessionService` dùng `InMemorySessionRepository`.
+    - Bean `tutorClient` với `defaultAdvisors(SessionAdvisors.builder(sessionService).memory(m -> m.eventFilter(EventFilter.lastN(10))).build())`.
+    - '`GET /api/tutor?sessionId=...&message=...`: mỗi request truyền `SessionAdvisors.session(sessionId)`.'
+    - '`GET /api/tutor/history?sessionId=...` trả về danh sách message đã lưu. `DELETE /api/tutor/history?sessionId=...` xóa session.'
+  hints:
+    - '`DefaultSessionService.builder().sessionRepository(InMemorySessionRepository.builder().build()).build()`'
+    - 'Đọc lịch sử: `sessionService.getActiveMessages(id)`. Session chưa tồn tại thì `findById(id)` trả về `null`. Hãy kiểm tra trước khi đọc hoặc xóa.'
+    - 'Quên truyền session id sẽ gặp `IllegalStateException: No session ID found...`. Thử cố ý để xem lỗi.'
+  verify:
+    steps:
+      - '`/api/tutor?sessionId=lan&message=Hi, I am Lan, level A2`'
+      - '`/api/tutor?sessionId=lan&message=What is my name and level?`'
+      - '`/api/tutor?sessionId=minh&message=What is my name?`'
+    expect: Session `lan` nhớ đúng tên và trình độ. Session `minh` thì không biết gì.
+  solution:
+    - file: MemoryConfig.java
+      code: |-
+        @Configuration
+        class MemoryConfig {
+
+            @Bean
+            SessionService sessionService() {
+                return DefaultSessionService.builder()
+                        .sessionRepository(InMemorySessionRepository.builder().build())
+                        .build();
+            }
+
+            @Bean
+            ChatClient tutorClient(ChatClient.Builder builder, SessionService sessionService) {
+                return builder
+                        .defaultSystem("You are a patient English tutor. Correct mistakes gently.")
+                        .defaultAdvisors(SessionAdvisors.builder(sessionService)
+                                .memory(m -> m.eventFilter(EventFilter.lastN(10)))
+                                .build())
+                        .build();
+            }
+        }
+    - file: TutorController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api/tutor")
+        class TutorController {
+
+            private final ChatClient tutor;
+            private final SessionService sessions;
+
+            TutorController(@Qualifier("tutorClient") ChatClient tutor, SessionService sessions) {
+                this.tutor = tutor;
+                this.sessions = sessions;
+            }
+
+            @GetMapping
+            Map<String, String> chat(@RequestParam String sessionId, @RequestParam String message) {
+                String reply = tutor.prompt()
+                        .advisors(SessionAdvisors.session(sessionId))
+                        .user(message)
+                        .call()
+                        .content();
+                return Map.of("reply", reply);
+            }
+
+            @GetMapping("/history")
+            List<String> history(@RequestParam String sessionId) {
+                if (sessions.findById(sessionId) == null) return List.of();
+                return sessions.getActiveMessages(sessionId).stream()
+                        .map(m -> m.getMessageType() + ": " + m.getText())
+                        .toList();
+            }
+
+            @DeleteMapping("/history")
+            void clear(@RequestParam String sessionId) {
+                if (sessions.findById(sessionId) != null) sessions.delete(sessionId);
+            }
+        }

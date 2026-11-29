@@ -1,0 +1,283 @@
+slug: bring-your-data
+emoji: 🧩
+title: 'Đưa dữ liệu và API của bạn tới AI: Fine-tuning, RAG hay Tool Calling?'
+summary: 'Quyết định quan trọng nhất của AI engineer: model chưa biết dữ liệu của bạn thì đưa vào bằng cách nào.'
+minutes: 12
+content:
+  realWorld: |-
+    Công ty muốn trợ lý nội bộ trả lời: "Chính sách nghỉ phép thế nào?" (nằm trong tài liệu) và "Tôi còn bao nhiêu ngày phép?" (nằm trong hệ thống HR, thay đổi mỗi ngày).
+    Model không biết cả hai. Chọn sai kỹ thuật thì hoặc tốn hàng tháng trời vô ích, hoặc trợ lý "bịa" một cách tự tin.
+  docs:
+    - path: concepts.html#_bringing_your_data_apis_to_the_ai_model
+      title: AI Concepts — Bringing Your Data & APIs to the AI Model
+      part: full
+    - path: concepts.html#concept-rag
+      title: AI Concepts — Retrieval Augmented Generation
+      part: full
+    - path: concepts.html#concept-fc
+      title: AI Concepts — Tool Calling
+      part: full
+    - path: concepts.html#concept-evaluating-ai-responses
+      title: AI Concepts — Evaluating AI responses
+      part: full
+  skills:
+    - Chọn đúng kỹ thuật (fine-tuning / prompt stuffing-RAG / tool calling) cho từng loại dữ liệu
+    - Cài đặt "prompt stuffing" và ép model chỉ trả lời từ ngữ cảnh được cung cấp
+    - Dùng chính model để kiểm tra câu trả lời có bám ngữ cảnh hay không (đánh giá tự động)
+  problem: |-
+    Trang AI Concepts đặt câu hỏi: **"How can you equip the AI model with information on which it has not been trained?"**, tức là làm sao để model dùng được thông tin mà nó chưa từng được huấn luyện.
+
+    Model bị **"đóng băng" sau khi huấn luyện**: kiến thức cũ, không đọc hay sửa được dữ liệu bên ngoài. Tài liệu đưa ra **3 kỹ thuật**. Trong thực tế, gần như mọi ứng dụng AI doanh nghiệp đều dùng **2 kỹ thuật sau**, còn kỹ thuật đầu hiếm khi đáng làm.
+  analogy:
+    emoji: 🧑‍⚕️
+    title: Bác sĩ giỏi mới tới bệnh viện của bạn
+    text: |-
+      **Fine-tuning** = cho bác sĩ đi học lại cả năm để thuộc lòng hồ sơ bệnh viện bạn: rất đắt và chậm, mà hồ sơ đổi mỗi ngày.
+      **Prompt stuffing / RAG** = trước mỗi ca khám, đưa đúng **vài trang hồ sơ liên quan** để bác sĩ đọc rồi trả lời.
+      **Tool calling** = cho bác sĩ **quyền tra hệ thống** (xét nghiệm, lịch trực) khi cần số liệu mới nhất.
+  concepts:
+    - term: Fine Tuning
+      text: Sửa **trọng số bên trong** model. Theo tài liệu, đây là việc khó với cả chuyên gia ML, tốn tài nguyên khủng khiếp với model cỡ GPT, và **một số model không cho làm**. Không phải lựa chọn mặc định của AI engineer.
+    - term: Prompt Stuffing
+      text: '**Nhét dữ liệu của bạn vào prompt**. Vì có giới hạn token (context window), phải chọn ra **đúng phần liên quan**. Spring AI hiện thực kỹ thuật này dưới tên **RAG**.'
+    - term: 'RAG: hai giai đoạn'
+      text: '**(1) Offline: ETL.** Đọc tài liệu → biến đổi (quan trọng nhất là **chia nhỏ**) → ghi vào **vector database**. **(2) Runtime.** Với mỗi câu hỏi, tìm các mảnh **tương tự** trong vector DB (nó rất giỏi tìm nội dung giống nhau), ghép cùng câu hỏi vào prompt rồi gửi cho model.'
+    - term: Hai quy tắc chia tài liệu
+      text: '(1) Chia theo **ranh giới ngữ nghĩa**: không cắt giữa đoạn văn, giữa bảng, hay giữa thân một method. (2) Chia tiếp sao cho **mỗi mảnh chỉ chiếm một phần nhỏ** giới hạn token của model, để nhét được nhiều mảnh liên quan.'
+    - term: Tool Calling (6 bước)
+      text: '(1) Gửi **định nghĩa tool** (tên, mô tả, schema tham số) kèm request. (2) Model quyết định gọi thì trả về tên tool + tham số. (3) **Ứng dụng** tìm và chạy tool. (4) Ứng dụng xử lý kết quả. (5) Gửi kết quả lại cho model. (6) Model viết câu trả lời cuối cùng. Spring AI lo hộ toàn bộ vòng này.'
+    - term: Đánh giá câu trả lời
+      text: 'Dùng chính model để chấm: đưa **câu hỏi + câu trả lời (+ ngữ cảnh)** và hỏi câu trả lời có khớp với dữ liệu không. Tiêu chí: **liên quan, mạch lạc, đúng sự thật**. Spring AI có `Evaluator` API (Chương Evaluation sẽ học sâu).'
+  figures:
+    - src: spring-ai-prompt-stuffing.jpg
+      docs: concepts.html#_bringing_your_data_apis_to_the_ai_model
+      caption: 'Prompt stuffing: dữ liệu của bạn được nhét thẳng vào prompt cùng câu hỏi. Model không "học" gì cả, nó chỉ đọc những gì bạn gửi kèm.'
+    - src: spring-ai-rag.jpg
+      docs: concepts.html#concept-rag
+      caption: 'RAG có hai pha. Offline (ETL): Reader đọc tài liệu, Transformer cắt thành chunk, Writer ghi vào vector store. Runtime: Retrieve các chunk gần câu hỏi, Augment vào prompt, rồi Generate. RAG thực chất là prompt stuffing tự động.'
+    - src: tool-calling-01.jpg
+      docs: concepts.html#concept-fc
+      caption: 'Tool calling: request chỉ gửi định nghĩa tool (name, description, input schema). Model không tự chạy code, nó trả về yêu cầu gọi tool (bước 2), Spring AI chạy method Java (3, 4) rồi gửi kết quả lại cho model (5) để viết câu trả lời (6).'
+  diagram:
+    title: Trợ lý HR dùng cả RAG lẫn Tool Calling
+    participants:
+      - id: user
+        label: Nhân viên
+        emoji: 🙋
+        color: info
+      - id: app
+        label: Ứng dụng
+        emoji: 🏢
+        color: brand
+      - id: docs
+        label: Tài liệu (vector DB)
+        emoji: 📚
+        color: warn
+      - id: llm
+        label: LLM
+        emoji: 🧠
+        color: ai
+      - id: hr
+        label: API HR
+        emoji: 🗂️
+        color: danger
+    steps:
+      - from: user
+        to: app
+        label: '"Tôi còn mấy ngày phép, nghỉ có cần báo trước?"'
+        note: Một câu hỏi cần **hai loại dữ liệu**. Chính sách thì ít đổi và nằm trong tài liệu; số ngày phép thì đổi liên tục và nằm trong hệ thống.
+      - from: app
+        to: docs
+        label: tìm đoạn chính sách tương tự
+        note: '**RAG / prompt stuffing**: chỉ lấy vài đoạn liên quan, không nhét cả bộ tài liệu (giới hạn token và chi phí).'
+      - from: docs
+        to: app
+        label: '"Nghỉ ≥ 3 ngày phải báo trước 7 ngày…"'
+        kind: return
+        note: ''
+      - from: app
+        to: llm
+        label: câu hỏi + ngữ cảnh + định nghĩa tool
+        note: Prompt "đã được nhồi" ngữ cảnh, kèm dặn **"chỉ trả lời dựa trên ngữ cảnh; không có thì nói không biết"**, cùng định nghĩa tool `remainingLeaveDays`.
+      - from: llm
+        to: app
+        label: 'tool_call: remainingLeaveDays("E042")'
+        kind: return
+        note: Model **không tự biết** số ngày phép, nên xin gọi tool. Ứng dụng mới là bên chạy tool.
+      - from: app
+        to: hr
+        label: remainingLeaveDays("E042")
+        note: Dữ liệu thời gian thực lấy từ hệ thống thật.
+      - from: hr
+        to: app
+        label: '5'
+        kind: return
+        note: ''
+      - from: app
+        to: llm
+        label: kết quả tool
+        note: ''
+      - from: llm
+        to: user
+        label: '"Bạn còn 5 ngày; nghỉ từ 3 ngày phải báo trước 7 ngày."'
+        kind: return
+        note: Câu trả lời ghép **tài liệu** (RAG) và **dữ liệu sống** (tool). Đây là hình mẫu của phần lớn ứng dụng AI doanh nghiệp.
+  code:
+    - file: Mẫu prompt "stuffing" (theo hình minh họa trong tài liệu)
+      lang: plaintext
+      code: |-
+        {question}
+
+        Context information is below.
+        ---------------------
+        {context}
+        ---------------------
+        Given the context and not prior knowledge, reply to the user comment.
+        If the answer is not in the context, inform the user that you can't answer the question.
+      notes:
+        - lines: [3, 6]
+          text: Ngữ cảnh (các đoạn tài liệu liên quan) được chèn vào giữa prompt.
+        - lines: [7, 7]
+          text: '"Không dùng kiến thức có sẵn": giảm "bịa", buộc model bám dữ liệu của bạn.'
+        - lines: [8, 8]
+          text: Cho model **lối thoát hợp lệ** khi không có thông tin. Thiếu dòng này, model thường bịa ra câu trả lời nghe rất hợp lý.
+  pitfalls:
+    - Nghĩ ngay tới fine-tuning cho dữ liệu nội bộ. Dữ liệu thay đổi thì phải huấn luyện lại; RAG chỉ cần cập nhật vector DB.
+    - Nhét **toàn bộ** tài liệu vào prompt. Vừa vượt context window, vừa đắt, vừa làm model "loãng" chú ý.
+    - Dùng RAG cho dữ liệu thay đổi từng phút (số dư, tồn kho). Dữ liệu sống thì dùng **tool calling**.
+    - Không cho model "lối thoát" khi thiếu thông tin, nên nó bịa một cách tự tin.
+  takeaways:
+    - 'Tri thức tĩnh, nhiều, ít đổi → **RAG**. Dữ liệu sống hoặc cần hành động → **Tool Calling**. Fine-tuning → hiếm khi.'
+    - 'RAG = ETL (đọc, **chia đúng cách**, ghi vector DB) + truy xuất mảnh tương tự lúc chạy.'
+    - Trong tool calling, **ứng dụng** chạy tool; model chỉ thấy định nghĩa.
+    - Câu trả lời nên được **đánh giá** tự động, không chỉ "trông có vẻ đúng".
+  quiz:
+    - q: 'Trợ lý bán hàng cần trả lời về (a) 300 trang hướng dẫn sản phẩm, (b) số lượng tồn kho hiện tại, (c) tạo đơn hàng khi khách đồng ý. Chọn kỹ thuật phù hợp:'
+      options:
+        - 'Fine-tune model trên cả ba'
+        - '(a) RAG, (b) Tool calling, (c) Tool calling'
+        - '(a) Tool calling, (b) RAG, (c) RAG'
+        - 'Nhét cả 300 trang và bảng tồn kho vào system prompt'
+      answer: 1
+      hint: 'Dữ liệu nào nhiều và ít đổi? Dữ liệu nào đổi liên tục? Việc nào là **hành động** chứ không phải tra cứu?'
+      explain: 'RAG cho tri thức tĩnh. Tool cho dữ liệu sống **và** cho hành động (RAG không "làm" được gì). Đây là khung quyết định bạn sẽ dùng ở mọi dự án.'
+    - q: 'Vì sao khi chia tài liệu cho RAG, tài liệu nhấn mạnh **không cắt giữa đoạn văn, bảng hay thân method**?'
+      options:
+        - Để file nhỏ hơn
+        - Vì mỗi mảnh phải **tự mang đủ nghĩa**; mảnh bị cắt dở thì embedding lệch nghĩa và model nhận ngữ cảnh vô nghĩa
+        - Vì vector DB không lưu được bảng
+        - Để chạy nhanh hơn
+      answer: 1
+      explain: 'Chất lượng RAG được quyết định phần lớn ở bước chia (chunking), chứ không phải ở việc chọn model.'
+    - q: 'Trong tool calling, nếu model trả về `tool_call: refund(orderId=7, amount=500)`, **ai** thực sự hoàn tiền?'
+      options:
+        - Model trên server của nhà cung cấp
+        - Ứng dụng của bạn (Spring AI chạy method Java tương ứng)
+        - Không ai, đó chỉ là văn bản
+        - Ngân hàng tự động đọc câu trả lời
+      answer: 1
+      explain: Vì vậy bạn **kiểm soát được** việc cho model làm gì (tắt tự động chạy, cần người duyệt… ở Chương 5).
+    - q: 'Bạn dặn "chỉ trả lời dựa trên ngữ cảnh". Người dùng hỏi điều **không có** trong tài liệu. Prompt nào giúp tránh "bịa" tốt nhất?'
+      options:
+        - Không cần dặn gì thêm
+        - Thêm "Nếu câu trả lời không có trong ngữ cảnh, hãy nói bạn không trả lời được"
+        - Tăng temperature lên 1.0
+        - Dặn "hãy cố gắng trả lời bằng mọi giá"
+      answer: 1
+      explain: Mô hình luôn "muốn" trả lời. Cho nó một lối thoát hợp lệ là cách đơn giản nhất để giảm bịa, và vẫn nên kiểm tra lại bằng đánh giá tự động.
+exercise:
+  level: 3
+  title: 'Trợ lý HR v0: tài liệu + dữ liệu sống + tự chấm điểm'
+  scenario: |-
+    Xây phiên bản đầu của trợ lý HR, **chưa cần vector DB**: tài liệu chính sách còn ngắn nên nhồi thẳng vào prompt (prompt stuffing). Số ngày phép lấy qua tool.
+    Phần quan trọng nhất là **bộ chấm điểm**: tự động phát hiện khi trợ lý trả lời ngoài tài liệu. Đây là thứ phân biệt demo cho vui với sản phẩm dám đưa cho người dùng.
+  requirements:
+    - 'Tạo `src/main/resources/hr/policy.md` (~10 dòng: nghỉ phép năm, báo trước, làm việc từ xa…) và nạp nó làm **ngữ cảnh** trong prompt, theo đúng mẫu "Given the context and not prior knowledge…".'
+    - 'Một `@Tool` `remainingLeaveDays(employeeId)` trả số giả lập (ví dụ `E042` còn 5 ngày).'
+    - '`GET /api/hr/ask?employeeId=E042&q=...` trả lời câu hỏi, dùng cả ngữ cảnh lẫn tool khi cần.'
+    - '`GET /api/hr/judge?q=...&answer=...` gọi model **thứ hai** (một ChatClient khác, `temperature` 0) để chấm: trả về `{"grounded": true|false, "reason": "..."}`, trong đó grounded = câu trả lời chỉ dựa trên policy.md (và kết quả tool).'
+    - 'Chạy 3 câu: chính sách có trong tài liệu, số ngày phép của tôi, và một câu **không có** trong tài liệu ("chính sách thưởng Tết?"). Ghi lại kết quả chấm của từng câu.'
+  hints:
+    - 'Nạp file: `@Value("classpath:hr/policy.md") Resource policy`, rồi `policy.getContentAsString(StandardCharsets.UTF_8)`.'
+    - 'Để bộ chấm trả JSON chắc chắn: `.entity(Verdict.class)` với `record Verdict(boolean grounded, String reason)`.'
+    - 'Prompt của bộ chấm cần đủ 3 thứ: ngữ cảnh gốc, câu hỏi, câu trả lời; và tiêu chí rõ ràng ("mọi thông tin trong câu trả lời phải có trong ngữ cảnh").'
+  verify:
+    steps:
+      - '`/api/hr/ask?employeeId=E042&q=Nghỉ 4 ngày có cần báo trước không?`'
+      - '`/api/hr/ask?employeeId=E042&q=Tôi còn bao nhiêu ngày phép?`'
+      - '`/api/hr/ask?employeeId=E042&q=Chính sách thưởng Tết thế nào?`, rồi đưa câu trả lời vào `/api/hr/judge`.'
+    expect: 'Câu 1 trả lời đúng theo tài liệu. Câu 2 có con số từ tool (log thấy tool chạy). Câu 3 trợ lý nói **không có thông tin**. Nếu nó bịa, bộ chấm phải trả `grounded: false`.'
+  solution:
+    - file: resources/hr/policy.md
+      lang: plaintext
+      code: |-
+        # Chính sách nhân sự (rút gọn)
+        - Mỗi nhân viên có 12 ngày phép năm.
+        - Nghỉ từ 3 ngày trở lên phải báo trước ít nhất 7 ngày qua hệ thống HR.
+        - Nghỉ dưới 3 ngày báo trước ít nhất 1 ngày làm việc.
+        - Làm việc từ xa tối đa 2 ngày mỗi tuần, cần quản lý trực tiếp đồng ý.
+        - Ngày phép không dùng hết được chuyển tối đa 5 ngày sang năm sau.
+    - file: HrController.java
+      code: |-
+        record Verdict(boolean grounded, String reason) {}
+
+        @Component
+        class HrTools {
+            @Tool(description = "Number of paid leave days the employee still has this year")
+            int remainingLeaveDays(@ToolParam(description = "Employee id, e.g. E042") String employeeId) {
+                return "E042".equalsIgnoreCase(employeeId) ? 5 : 12;
+            }
+        }
+
+        @RestController
+        @RequestMapping("/api/hr")
+        class HrController {
+
+            private static final String STUFFING = """
+                    {question}
+
+                    Context information is below.
+                    ---------------------
+                    {context}
+                    ---------------------
+                    Given the context and not prior knowledge, reply to the user comment in Vietnamese.
+                    The employee id is {employeeId}; use the tools for personal, up-to-date data.
+                    If the answer is not in the context or the tools, say you can't answer the question.
+                    """;
+
+            private final ChatClient assistant;
+            private final ChatClient judge;
+            private final HrTools tools;
+            private final String policy;
+
+            HrController(ChatClient.Builder builder, HrTools tools, @Value("classpath:hr/policy.md") Resource policy) throws IOException {
+                this.assistant = builder.build();
+                this.judge = builder.build().mutate()
+                        .defaultOptions(OpenAiChatOptions.builder().temperature(0.0))
+                        .build();
+                this.tools = tools;
+                this.policy = policy.getContentAsString(StandardCharsets.UTF_8);
+            }
+
+            @GetMapping("/ask")
+            Map<String, String> ask(@RequestParam String employeeId, @RequestParam String q) {
+                String answer = assistant.prompt()
+                        .user(u -> u.text(STUFFING)
+                                .param("question", q).param("context", policy).param("employeeId", employeeId))
+                        .tools(tools)
+                        .call()
+                        .content();
+                return Map.of("answer", answer);
+            }
+
+            @GetMapping("/judge")
+            Verdict judge(@RequestParam String q, @RequestParam String answer) {
+                return judge.prompt()
+                        .system("You are a strict evaluator. grounded=true only if EVERY fact in the answer "
+                                + "is supported by the context (a statement that the information is unavailable also counts as grounded).")
+                        .user(u -> u.text("Context:\n{context}\n\nQuestion: {q}\n\nAnswer: {answer}")
+                                .param("context", policy).param("q", q).param("answer", answer))
+                        .call()
+                        .entity(Verdict.class);
+            }
+        }

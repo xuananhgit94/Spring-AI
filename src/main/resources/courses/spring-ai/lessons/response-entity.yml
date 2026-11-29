@@ -1,0 +1,169 @@
+slug: response-entity
+emoji: 🎁
+title: 'responseEntity(): object + hóa đơn'
+summary: Lấy cùng lúc object Java và metadata (token, model).
+minutes: 4
+content:
+  docs:
+    - path: api/chatclient.html#_call_return_values
+      title: Chat Client API — call() return values
+      part: partial
+  skills:
+    - Lấy cùng lúc object và metadata trong một lần gọi
+  problem: |-
+    `.entity()` cho bạn object nhưng **làm mất** `ChatResponse` (token, model). `.chatResponse()` cho bạn metadata nhưng bạn phải **tự parse** JSON.
+
+    `.responseEntity(Class)` cho bạn **cả hai** trong một lần gọi.
+  analogy:
+    emoji: 🎁
+    title: Hộp quà kèm hóa đơn
+    text: 'Bạn nhận được **món quà đã mở hộp sẵn** (object Java) và **hóa đơn** (ChatResponse) trong cùng một túi: `ResponseEntity<ChatResponse, T>`.'
+  concepts:
+    - term: ResponseEntity<ChatResponse, T>
+      text: '`.response()` là ChatResponse (usage, model...). `.entity()` là object đã parse. Lưu ý đây là `org.springframework.ai.chat.client.ResponseEntity`, **không phải** `ResponseEntity` của Spring MVC.'
+    - term: Khi bị lọc
+      text: 'Khác với `entity()`, `responseEntity()` **không ném lỗi** khi bộ lọc an toàn chặn: nó trả về response với `entity() == null`, còn lý do đọc từ response. Nhớ kiểm tra `null`.'
+    - term: Các overload
+      text: '`responseEntity(Class)`, `responseEntity(ParameterizedTypeReference)`, `responseEntity(StructuredOutputConverter)`, mỗi cái đều có bản nhận thêm `Consumer<EntityParamSpec>`.'
+  diagram:
+    title: Một lần gọi, hai kết quả
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: converter
+        label: OutputConverter
+        emoji: 🧩
+        color: warn
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: client
+        label: .responseEntity(Ticket.class)
+        note: Yêu cầu cả object lẫn metadata.
+      - from: client
+        to: converter
+        label: getFormat()
+        note: 'Giống `entity()`: sinh schema và chỉ dẫn định dạng.'
+      - from: client
+        to: groq
+        label: prompt + schema
+        note: ''
+      - from: groq
+        to: client
+        label: JSON text + usage
+        kind: return
+        note: ''
+      - from: client
+        to: converter
+        label: convert(text)
+        note: Parse thành object…
+      - from: converter
+        to: client
+        label: SupportTicketResolution
+        kind: return
+        note: ''
+      - from: client
+        to: controller
+        label: ResponseEntity(response, entity)
+        kind: return
+        note: …nhưng **vẫn giữ** `ChatResponse` gốc và gói cả hai lại cho bạn.
+  code:
+    - file: controller/ResponseMappingController.java (/response-entity)
+      code: |-
+        org.springframework.ai.chat.client.ResponseEntity<ChatResponse, SupportTicketResolution> responseEntity =
+                this.chatClient.prompt()
+                        .system("Analyze and resolve the retail ticket.")
+                        .user(u -> u.text("Ticket {ticketId}: {inquiry}")
+                                .param("ticketId", ticketId)
+                                .param("inquiry", inquiry))
+                        .call()
+                        .responseEntity(SupportTicketResolution.class);
+
+        ChatResponse response = responseEntity.response();
+        SupportTicketResolution ticket = responseEntity.entity();
+
+        return Map.of(
+                "tokenUsage", response.getMetadata().getUsage(),
+                "model", response.getMetadata().getModel(),
+                "ticket", ticket
+        );
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: Ghi đầy đủ tên package để không nhầm với `ResponseEntity` của Spring MVC.
+        - lines:
+            - 8
+            - 8
+          text: Thay `entity(...)` bằng `responseEntity(...)`.
+        - lines:
+            - 10
+            - 11
+          text: 'Tách ra hai phần: metadata và object.'
+  demos:
+    - type: json
+      id: re
+      title: Ticket + số token
+      path: /api/spring-ai/response/response-entity
+      view: response-entity
+      params:
+        - name: ticketId
+          label: Mã ticket
+          default: TCK-777
+        - name: inquiry
+          label: Yêu cầu
+          type: textarea
+          default: Order delivered with wrong color variant. Customer wants exchange.
+  takeaways:
+    - Cần cả object lẫn token thì dùng `responseEntity()`.
+  quiz:
+    - q: Bạn cần lưu ticket vào DB **và** ghi lại số token để tính phí. Chọn cách nào?
+      options:
+        - '`.content()` rồi tự parse'
+        - '`.entity()`'
+        - '`.responseEntity()`'
+        - '`.stream()`'
+      answer: 2
+      explain: Một lần gọi, có cả hai.
+exercise:
+  level: 3
+  title: Hóa đơn + chi phí AI
+  scenario: 'Mở rộng bài trước: ngoài `Invoice`, khách hàng muốn biết **chi phí AI** của mỗi lần trích xuất (tính theo token).'
+  requirements:
+    - '`POST /api/invoice/extract-with-cost` trả về `{"invoice": ..., "totalTokens": ..., "model": ...}`.'
+    - Chỉ gọi model **một lần** (không gọi `entity()` rồi gọi thêm `chatResponse()`).
+    - Tài liệu nói `responseEntity()` **không ném lỗi** khi bị lọc mà trả về `entity` = `null`. Hãy xử lý trường hợp đó.
+  hints:
+    - '`ResponseEntity<ChatResponse, Invoice> r = ....call().responseEntity(Invoice.class);`, dùng class `org.springframework.ai.chat.client.ResponseEntity`.'
+    - '`r.response().getMetadata().getUsage().getTotalTokens()` và `r.entity()`.'
+  verify:
+    steps:
+      - Gọi endpoint với cùng đoạn text của bài trước
+    expect: Kết quả có `invoice` và một con số `totalTokens` lớn hơn 0.
+  solution:
+    - file: InvoiceController.java (thêm method)
+      code: |-
+        @PostMapping(value = "/extract-with-cost", consumes = "text/plain")
+        Map<String, Object> extractWithCost(@RequestBody String text) {
+            org.springframework.ai.chat.client.ResponseEntity<ChatResponse, Invoice> r = chatClient.prompt()
+                    .user(text)
+                    .call()
+                    .responseEntity(Invoice.class);
+
+            if (r.entity() == null) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Không trích xuất được hóa đơn");
+            }
+            return Map.of(
+                    "invoice", r.entity(),
+                    "totalTokens", r.response().getMetadata().getUsage().getTotalTokens(),
+                    "model", r.response().getMetadata().getModel());
+        }

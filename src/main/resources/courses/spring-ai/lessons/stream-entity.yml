@@ -1,0 +1,202 @@
+slug: stream-entity
+emoji: 🧱
+title: Gom stream lại thành object
+summary: 'JSON dở dang thì không parse được: phải gom đủ rồi mới chuyển.'
+minutes: 5
+content:
+  docs:
+    - path: api/chatclient.html#_streaming_responses
+      title: Chat Client API — Streaming Responses (entity workaround)
+      part: partial
+  skills:
+    - Gom stream rồi chuyển thành object bằng BeanOutputConverter
+  problem: |-
+    Bạn muốn dùng `stream()` nhưng kết quả cuối lại cần là **object Java**. Vấn đề là `{"name": "iPh` là JSON **dở dang**, không parse được.
+
+    Cách làm: **gom hết các mảnh** thành một chuỗi hoàn chỉnh, rồi mới đưa cho `BeanOutputConverter`. Bài này cũng cho bạn thấy **`entity()` làm gì bên trong**, vì ở đây ta tự tay làm từng bước.
+  analogy:
+    emoji: 🧱
+    title: Lắp tủ IKEA
+    text: Các tấm gỗ được giao **từng thùng một** (chunk). Bạn không thể lắp tủ khi mới có nửa số thùng, mà phải **đợi đủ thùng** (`collectList()`), rồi mới **lắp theo bản hướng dẫn** (`converter.convert()`).
+  concepts:
+    - term: converter.getFormat()
+      text: Đoạn chỉ dẫn định dạng + JSON Schema. Ở đây ta **tự chèn** nó vào prompt bằng biến `{format}`.
+    - term: collectList().block()
+      text: '`collectList()` gom mọi phần tử của Flux thành **một** `List`. `block()` đứng chờ tới khi có List đó, tức là biến luồng bất đồng bộ thành đồng bộ.'
+    - term: converter.convert(text)
+      text: Parse chuỗi JSON hoàn chỉnh thành object.
+  diagram:
+    title: Tự làm bằng tay những gì entity() làm
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: converter
+        label: OutputConverter
+        emoji: 🧩
+        color: warn
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: converter
+        label: new BeanOutputConverter<>(List<Product>)
+        note: Tạo converter cho kiểu `List<ProductRecommendation>`.
+      - from: controller
+        to: converter
+        label: getFormat()
+        note: Lấy đoạn chỉ dẫn JSON + schema…
+      - from: controller
+        to: client
+        label: user(…{format}…).stream().content()
+        note: …và tự chèn nó vào prompt bằng `.param("format", converter.getFormat())`.
+      - from: client
+        to: groq
+        label: 'stream: true'
+        note: ''
+      - from: groq
+        to: controller
+        label: '"[{\"prod" , "uctId\":…"'
+        kind: return
+        note: Các mảnh JSON đến **dở dang**. Không mảnh nào parse riêng được.
+      - from: controller
+        to: controller
+        label: collectList().block()
+        note: Đợi tới khi Flux complete, rồi nối tất cả mảnh thành một chuỗi JSON hoàn chỉnh.
+      - from: controller
+        to: converter
+        label: convert(chuỗi đầy đủ)
+        note: Giờ mới parse được.
+      - from: converter
+        to: controller
+        label: List<ProductRecommendation>
+        kind: return
+        note: Xong. Kết quả trả về trình duyệt là một JSON bình thường (không stream).
+  code:
+    - file: controller/StreamingChatController.java (/aggregated-entity)
+      code: |-
+        var converter = new BeanOutputConverter<>(new ParameterizedTypeReference<List<ProductRecommendation>>() {});
+
+        Flux<String> flux = this.chatClient.prompt()
+                .user(u -> u.text("""
+                        Generate 3 top product recommendations for category: {category}.
+                        {format}
+                        """)
+                        .param("category", category)
+                        .param("format", converter.getFormat()))
+                .stream()
+                .content();
+
+        // Aggregate chunks asynchronously, collect list, block and parse
+        List<String> chunks = flux.collectList().block();
+        String aggregatedContent = (chunks != null) ? String.join("", chunks) : "";
+
+        List<ProductRecommendation> recommendations = converter.convert(aggregatedContent);
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: Tự tạo converter. `entity()` cũng tạo một cái tương tự ở bên trong.
+        - lines:
+            - 6
+            - 6
+          text: Chỗ trống `{format}` sẽ chứa chỉ dẫn JSON + schema.
+        - lines:
+            - 9
+            - 9
+          text: Điền chỉ dẫn định dạng vào prompt.
+        - lines:
+            - 14
+            - 15
+          text: Gom tất cả các mảnh lại. `block()` **chặn thread** cho tới khi stream kết thúc.
+        - lines:
+            - 17
+            - 17
+          text: Parse chuỗi đầy đủ thành `List<ProductRecommendation>`.
+  demos:
+    - type: json
+      id: agg
+      title: Stream → gom → object
+      path: /api/spring-ai/stream/aggregated-entity
+      view: products
+      description: Người dùng **không** thấy hiệu ứng gõ chữ, vì server gom xong mới trả về. Ô `Độ dài chuỗi gộp` cho biết JSON hoàn chỉnh dài bao nhiêu ký tự.
+      params:
+        - name: category
+          label: Danh mục
+          default: Smartphones
+      presets:
+        - label: 📷 Máy ảnh
+          values:
+            category: Mirrorless Cameras
+        - label: ⌚ Đồng hồ thông minh
+          values:
+            category: Smartwatches
+  pitfalls:
+    - '`block()` trong ứng dụng WebFlux thuần (non-blocking) sẽ gây lỗi. Project này chạy Spring MVC (servlet) nên dùng được, nhưng thread vẫn bị chiếm trong lúc chờ.'
+  takeaways:
+    - 'JSON dở dang không parse được: gom đủ rồi mới convert.'
+    - '`entity()` = `getFormat()` + gọi model + `convert()`, được làm hộ bạn.'
+  quiz:
+    - q: Vì sao không parse được từng chunk thành object?
+      options:
+        - Vì chunk quá nhỏ
+        - Vì mỗi chunk chỉ là một mảnh của chuỗi JSON, chưa hoàn chỉnh
+        - Vì Groq mã hóa chunk
+        - Vì Flux không hỗ trợ
+      answer: 1
+      explain: Chỉ khi có đủ mọi mảnh mới thành JSON hợp lệ.
+exercise:
+  level: 4
+  title: Bộ câu hỏi trắc nghiệm từ stream
+  scenario: Bạn muốn sinh **5 câu hỏi trắc nghiệm** dạng object. Model chỉ trả về dạng stream, nên phải tự gom các mảnh lại rồi mới chuyển thành object.
+  requirements:
+    - '`record QuizQuestion(String question, List<String> options, int answerIndex)`.'
+    - '`GET /api/quiz?topic=...` dùng `BeanOutputConverter`, chèn `getFormat()` vào prompt, gọi `.stream().content()`.'
+    - Gom stream bằng `collectList()`, nối chuỗi, rồi `converter.convert(...)` thành `List<QuizQuestion>`.
+  hints:
+    - '`new BeanOutputConverter<>(new ParameterizedTypeReference<List<QuizQuestion>>() {})`'
+    - Thêm `{format}` vào template, rồi `.param("format", converter.getFormat())`.
+    - '`String json = String.join("", flux.collectList().block());`'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/quiz?topic=Java"`'
+    expect: Một mảng JSON gồm 5 câu hỏi, mỗi câu có `options` và `answerIndex`.
+  solution:
+    - file: QuizController.java
+      code: |-
+        record QuizQuestion(String question, List<String> options, int answerIndex) {}
+
+        @RestController
+        class QuizController {
+
+            private final ChatClient chatClient;
+
+            QuizController(ChatClient chatClient) {
+                this.chatClient = chatClient;
+            }
+
+            @GetMapping("/api/quiz")
+            List<QuizQuestion> quiz(@RequestParam String topic) {
+                var converter = new BeanOutputConverter<>(new ParameterizedTypeReference<List<QuizQuestion>>() {});
+
+                Flux<String> flux = chatClient.prompt()
+                        .user(u -> u.text("""
+                                Tạo 5 câu hỏi trắc nghiệm tiếng Việt về {topic}, mỗi câu 4 lựa chọn.
+                                {format}
+                                """)
+                                .param("topic", topic)
+                                .param("format", converter.getFormat()))
+                        .stream()
+                        .content();
+
+                String json = String.join("", flux.collectList().block());
+                return converter.convert(json);
+            }
+        }

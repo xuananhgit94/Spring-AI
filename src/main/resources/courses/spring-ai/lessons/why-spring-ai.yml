@@ -1,0 +1,445 @@
+slug: why-spring-ai
+emoji: 🧭
+title: Spring AI giải quyết bài toán gì?
+summary: Nối dữ liệu và API của doanh nghiệp với model AI, và đổi nhà cung cấp mà không viết lại code.
+minutes: 20
+content:
+  realWorld: |-
+    Công ty bạn có dữ liệu (database, tài liệu nội bộ) và có API (đơn hàng, nhân sự, kho). Sếp muốn "thêm AI vào sản phẩm".
+    Hôm nay bạn dùng Groq vì rẻ và nhanh; 6 tháng sau bộ phận pháp chế yêu cầu chạy model trong máy chủ nội bộ.
+    Nếu code gắn chặt vào một nhà cung cấp, bạn phải viết lại. Spring AI sinh ra để việc đó chỉ là đổi cấu hình.
+  docs:
+    - path: index.html
+      title: Overview
+      part: full
+    - path: getting-started.html
+      title: Getting Started
+      part: full
+    - path: api/chat/dmr-chat.html
+      title: Docker Model Runner
+      part: partial
+  skills:
+    - Dựng ứng dụng Spring AI từ con số 0 (BOM, starter, cấu hình)
+    - Chạy cùng một code với model trên cloud (Groq) và model local (Docker Model Runner)
+    - Đọc được "bản đồ tính năng" của Spring AI để biết cần học gì tiếp
+  problem: |-
+    Theo trang Overview, bài toán cốt lõi mà Spring AI giải quyết là: **"Connecting your enterprise Data and APIs with AI Models"**, tức là **nối dữ liệu và API của doanh nghiệp với model AI**.
+
+    Gọi một model thì dễ. Cái khó là: đưa đúng dữ liệu của bạn vào, cho model gọi được API của bạn, lấy kết quả có cấu trúc, đo được chất lượng, và **không bị trói** vào một nhà cung cấp. Spring AI cung cấp các **abstraction** (lớp trừu tượng) có nhiều cài đặt khác nhau, nên đổi thành phần chỉ cần sửa rất ít code.
+  analogy:
+    emoji: 🔌
+    title: Ổ cắm chuẩn và phích cắm
+    text: |-
+      `ChatClient`, `ChatModel`, `VectorStore`… là **ổ cắm chuẩn** trong ứng dụng của bạn. Groq, OpenAI, Ollama, Docker Model Runner là các **phích cắm**.
+      Đổi nhà cung cấp = rút phích này, cắm phích khác (đổi dependency/cấu hình). Đồ điện trong nhà (code nghiệp vụ) không cần thay.
+  concepts:
+    - term: Abstraction + nhiều cài đặt
+      text: 'Lý do Spring AI tồn tại: code của bạn viết theo **giao diện chung** (`ChatClient`, `ChatModel`, `EmbeddingModel`, `VectorStore`), còn nhà cung cấp cụ thể nằm ở dependency và cấu hình. Nguồn: Overview, đoạn "abstractions that serve as the foundation".'
+    - term: 'Nhóm 1: Nói chuyện với model'
+      text: '**Portable API**: một cách gọi chung cho nhiều loại model (chat, tạo ảnh, embedding…), gọi chờ trọn câu hoặc nhận từng mảnh (streaming). **ChatClient**: cách gọi kiểu chuỗi `.prompt().user(...).call()`, giống `RestClient` bạn đã biết; học từ bài "Lần gọi đầu tiên". **Structured Output**: bắt model trả JSON rồi tự đổi thành object Java; học ở bài `entity()`.'
+    - term: 'Nhóm 2: Đưa dữ liệu và hành động vào'
+      text: '**RAG**: tìm đoạn tài liệu liên quan rồi nhét vào prompt, để model trả lời theo dữ liệu của bạn. **Vector Database**: kho lưu văn bản dưới dạng vector để tìm "gần nghĩa" thay vì tìm đúng chữ. **ETL**: dây chuyền đọc, cắt nhỏ, lưu tài liệu vào kho đó. **Tool Calling**: model xin bạn chạy một method Java (tra đơn hàng, đặt lịch…). **Chat Memory**: nhớ hội thoại. **MCP**: chuẩn chung để chia sẻ tool giữa các ứng dụng AI. Bài 3 của chương này giải thích vì sao cần các thứ này; mỗi thứ có bài riêng phía sau.'
+    - term: 'Nhóm 3: Chất lượng và vận hành'
+      text: '**Advisors**: các "trạm" chặn trước và sau mỗi lần gọi model để thêm log, trí nhớ, RAG, bộ lọc; có chương riêng. **Observability**: đo được mỗi lần gọi tốn bao nhiêu token, mất bao lâu, lỗi ở đâu. **Evaluation**: dùng code (hoặc một model khác) chấm câu trả lời có đúng, có bám dữ liệu không. Hai phần sau nằm ở cuối lộ trình.'
+    - term: Spring Boot auto-configuration và starter
+      text: '**Starter** là một dependency "trọn gói": thêm `spring-ai-starter-model-openai` là Spring Boot tự tạo sẵn `ChatModel` và `ChatClient.Builder` từ các dòng `spring.ai.openai.*` trong `application.yml`, bạn không phải `new` gì cả (đó là **auto-configuration**). **BOM** `spring-ai-bom` là danh sách phiên bản đã được kiểm tra chạy cùng nhau, nên các dependency Spring AI không cần ghi version riêng.'
+    - term: 'Lưu ý: trang Getting Started chưa cập nhật'
+      text: 'Bản 2.1.0 của trang vẫn ghi *"Spring AI 2.0.x supports Spring Boot 4.0.x and 4.1.x"* và ví dụ BOM `2.0.0`. Project này đã kiểm chứng chạy được **Spring AI 2.1.0 + Spring Boot 4.2.0**. Bài học: luôn kiểm tra tổ hợp phiên bản bằng cách build và chạy thật, đừng chỉ tin một trang tài liệu.'
+    - term: Bỏ qua có chủ đích
+      text: 'Phần **Snapshots repository** trong Getting Started chỉ cần khi dùng bản đang phát triển (`-SNAPSHOT`), không cần cho người học. Bản phát hành nằm sẵn trên Maven Central.'
+  deepDives:
+    - title: 'Bí mật của cả bài: "API tương thích OpenAI"'
+      text: |-
+        Vì sao một starter tên **openai** lại gọi được Groq, Docker Model Runner, và cả Ollama hay vLLM?
+
+        Vì OpenAI ra đời sớm nên cách gọi HTTP của họ thành **chuẩn trên thực tế**. Rất nhiều nhà cung cấp làm sẵn đúng endpoint đó, đúng định dạng JSON đó. Mọi lần `.call()` của bạn cuối cùng chỉ là một request như sau:
+
+        ```
+        POST {base-url}/chat/completions
+        Authorization: Bearer {api-key}
+
+        { "model": "ai/smollm2",
+          "messages": [ { "role": "user", "content": "Chào Lan..." } ] }
+        ```
+
+        Server trả về JSON có `choices[0].message.content` (câu trả lời), `model` (model nào đã trả lời) và `usage` (bao nhiêu token). Spring AI đọc JSON đó thành `ChatResponse` cho bạn.
+
+        Vậy `spring-ai-starter-model-openai` nghĩa là **"nói tiếng OpenAI"**, không phải "chỉ dùng được OpenAI". Đổi nhà cung cấp = đổi `base-url`, `model`, `api-key`.
+
+        **Tương thích không có nghĩa là giống hệt.** Ba ví dụ có ngay trong bài này:
+        - Groq thêm trường riêng `include_reasoning`. Spring AI gửi các trường ngoài chuẩn qua `extra-body`.
+        - Docker Model Runner bỏ qua API key, nhưng Spring AI vẫn bắt thuộc tính có giá trị.
+        - Model local có thể không hỗ trợ tool calling, dù API có trường đó.
+
+        Nhà cung cấp có API riêng (Anthropic, Gemini…) thì dùng starter riêng của họ, nhưng code `ChatClient` của bạn vẫn giữ nguyên. Đó mới là lớp trừu tượng thật của Spring AI.
+    - title: 'Docker Model Runner là gì, chạy thế nào?'
+      text: |-
+        **Docker Model Runner (DMR)** là tính năng của Docker Desktop (từ 4.40/4.41) để **tải và chạy model AI ngay trên máy bạn**, quản lý bằng lệnh `docker model …` giống như quản lý image.
+
+        | Câu hỏi | Trả lời (theo tài liệu Docker) |
+        |---|---|
+        | Model lấy từ đâu? | Docker Hub, namespace `ai/` (ví dụ `ai/smollm2`), hoặc Hugging Face. Tải một lần, lưu trên máy. |
+        | Chạy bằng gì? | Mặc định là **llama.cpp**, một engine chạy model đã "nén" (định dạng GGUF) trên CPU hoặc GPU. |
+        | Khi nào chiếm RAM? | Model chỉ được nạp vào bộ nhớ **khi có request**, và tự gỡ ra khi lâu không dùng. |
+        | Gọi bằng gì? | HTTP theo chuẩn OpenAI (và cả chuẩn Anthropic, Ollama). Vì vậy Spring AI dùng được ngay. |
+        | Có giống Ollama không? | Cùng ý tưởng. DMR tiện nếu bạn đã dùng Docker, và có hỗ trợ sẵn cho Testcontainers và Docker Compose. |
+
+        **Vì sao AI engineer cần model local:** dev và test không tốn tiền, không phụ thuộc mạng, và dữ liệu không ra khỏi máy. Nhiều công ty bắt buộc điều này với dữ liệu nhạy cảm.
+
+        **Trên Windows:** tài liệu Docker yêu cầu GPU NVIDIA để chạy nhanh. Máy có card NVIDIA (ví dụ RTX 3050) sẽ thấy thêm lựa chọn **Enable GPU-backed inference**, nên bật lên.
+    - title: 'Đọc tên model và tự tính RAM cần có'
+      text: |-
+        Tên `ai/gemma3:4B-F16` đọc là: namespace `ai`, model `gemma3`, **4B** = 4 tỷ tham số, **F16** = mỗi tham số dùng 16 bit (2 byte).
+
+        **Quy tắc nhẩm:** bộ nhớ ≈ số tham số × số byte mỗi tham số (chưa tính phần cho context).
+        - `ai/gemma3:4B-F16`: 4 tỷ × 2 byte ≈ **8 GB** chỉ riêng trọng số.
+        - `ai/smollm2:360M-Q4_K_M`: 360 triệu × khoảng 0,5 byte (Q4 ≈ 4 bit) ≈ **0,2–0,3 GB**. Docker Hub ghi bản `latest` nặng 258 MB.
+
+        **Q4, Q8, F16 là mức "nén" (quantization):** càng ít bit thì càng nhẹ và nhanh, nhưng càng kém chính xác.
+
+        **Cảnh báo kỳ vọng:** model vài trăm triệu tham số trả lời tiếng Việt **rất kém**, đôi khi lạc đề hoặc trả lời bằng tiếng Anh. Đó **không phải lỗi code của bạn**, đó là giới hạn của model nhỏ. Dùng `ai/smollm2` để kiểm tra đường nối cho nhanh. Muốn câu trả lời tốt hơn thì thử model 3–4B bản Q4 (vài GB), nếu máy đủ RAM. Đánh đổi chất lượng, tốc độ và chi phí giữa local và cloud là quyết định hằng ngày của AI engineer.
+    - title: 'Gọi model ở địa chỉ nào? (dễ sai nhất)'
+      text: |-
+        | App của bạn chạy ở đâu | base-url cho Spring AI |
+        |---|---|
+        | Thẳng trên máy (IntelliJ, `mvn spring-boot:run`) | `http://localhost:12434/engines/v1` (phải bật **host-side TCP**, cổng 12434) |
+        | Trong một container Docker | `http://model-runner.docker.internal/engines/v1` |
+
+        Trong container, `localhost` là **chính container đó**, không phải máy bạn. Đây là lỗi kinh điển khi đưa app vào Docker Compose.
+
+        **API của DMR không có xác thực:** ai tới được cổng đó đều gọi được model. Đừng mở cổng 12434 ra mạng ngoài. Cũng vì không xác thực nên `api-key` để chuỗi gì cũng được.
+    - title: 'Vì sao có spring.ai.model.embedding=none?'
+      text: |-
+        Starter OpenAI tự cấu hình **hai** thứ: model chat và model **embedding** (biến chữ thành vector, dùng cho RAG). Bài này chỉ chat, nên tắt embedding để app không tạo một bean trỏ tới model mà bạn chưa có.
+
+        Hai tài liệu đang **lệch nhau**: trang Spring AI ghi "Docker Model Runner doesn't support embeddings", còn trang API của Docker hiện có endpoint `/engines/v1/embeddings` (cần tải riêng một model embedding). Ta sẽ kiểm chứng ở bài Embeddings.
+
+        Bài học rút ra: khi hai tài liệu nói khác nhau, **chạy thử** là trọng tài.
+    - title: 'extra-body.include_reasoning: false là gì?'
+      text: |-
+        `openai/gpt-oss-20b` là **reasoning model**: nó "suy nghĩ thành chữ" trước khi trả lời. Groq mặc định gửi kèm phần suy nghĩ đó trong response.
+
+        `include_reasoning` là trường **riêng của Groq**, không có trong chuẩn OpenAI. Vì vậy Spring AI không có thuộc tính tên đó, và ta nhét nó vào `extra-body` (phần JSON gửi thêm nguyên xi). Đặt `false` để chỉ nhận câu trả lời cuối.
+
+        Profile `local` không có dòng này, vì DMR không hiểu trường đó.
+    - title: 'Xem tận mắt request mà Spring AI gửi đi'
+      text: |-
+        Docker Desktop → **Models** → tab **Requests** hiện mọi request tới model local: prompt, số token, thời gian, và **toàn bộ JSON** của request lẫn response.
+
+        Chạy bài tập xong, mở tab này ra. Bạn sẽ thấy đúng cái `POST /chat/completions` ở mục đầu tiên, do Spring AI dựng từ một dòng `.call()` của bạn. Đây là cách nhanh nhất để hết thấy Spring AI là "phép màu".
+  diagram:
+    title: Một code, hai nhà cung cấp (chuyển bằng profile)
+    participants:
+      - id: app
+        label: Code của bạn
+        emoji: 🏢
+        color: info
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: model
+        label: OpenAiChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (cloud)
+        emoji: ☁️
+        color: ai
+      - id: local
+        label: Model local (Docker)
+        emoji: 🐳
+        color: warn
+    steps:
+      - from: app
+        to: client
+        label: prompt().user(q).call().content()
+        note: Code nghiệp vụ chỉ biết `ChatClient`. Không có chữ "Groq" hay "Docker" nào trong code Java.
+      - from: client
+        to: model
+        label: Prompt
+        note: '`ChatClient` giao cho `ChatModel`. Spring Boot đã tạo `OpenAiChatModel` từ cấu hình `spring.ai.openai.*`.'
+      - from: model
+        to: groq
+        label: 'profile groq: api.groq.com/openai/v1'
+        note: Với profile `groq`, `base-url` trỏ tới Groq và cần API key thật.
+      - from: groq
+        to: model
+        label: câu trả lời
+        kind: return
+        note: ''
+      - from: model
+        to: client
+        label: ChatResponse
+        kind: return
+        note: ''
+      - from: client
+        to: app
+        label: String
+        kind: return
+        note: Khởi động lại app với profile khác, mọi thứ ở trên giữ nguyên…
+      - from: app
+        to: client
+        label: (cùng code)
+        note: '…cùng dòng code đó, không sửa gì.'
+      - from: model
+        to: local
+        label: 'profile local: localhost:12434/engines/v1'
+        note: Với profile `local`, `base-url` trỏ tới Docker Model Runner. API key là chuỗi bất kỳ (DMR không xác thực). Model chạy ngay trên máy bạn, không tốn tiền, và sau lần tải đầu tiên thì không cần mạng.
+      - from: local
+        to: model
+        label: câu trả lời
+        kind: return
+        note: Docker Model Runner nói chuẩn API của OpenAI, nên `OpenAiChatModel` dùng được nguyên xi. Đây chính là sức mạnh của abstraction.
+  code:
+    - file: 'Bước 0, chưa cần Java: tự gửi request mà Spring AI sẽ gửi (Git Bash)'
+      tab: Bước 0 · curl
+      lang: bash
+      code: |-
+        docker model pull ai/smollm2
+        docker model ls
+
+        curl http://localhost:12434/engines/v1/chat/completions \
+          -H "Content-Type: application/json" \
+          -d '{"model": "ai/smollm2",
+               "messages": [{"role": "user", "content": "Say hello to Lan"}]}'
+      notes:
+        - lines: [1, 1]
+          text: Tải model về máy (khoảng 258 MB). Chỉ cần làm một lần.
+        - lines: [4, 4]
+          text: Đúng endpoint chuẩn OpenAI. Đổi phần đầu thành `https://api.groq.com/openai/v1` (kèm header `Authorization`) là gọi Groq.
+        - lines: [6, 7]
+          text: 'Đây chính là JSON mà `chatClient.prompt().user("Say hello to Lan").call()` sẽ tạo ra. Response có `choices[0].message.content`, `model` và `usage`.'
+    - file: Ví dụ từ tài liệu (api/chat/dmr-chat) — application.properties cho Docker Model Runner
+      tab: application.properties
+      lang: properties
+      code: |-
+        spring.ai.openai.api-key=test
+        spring.ai.openai.base-url=http://localhost:12434/engines/v1
+        spring.ai.openai.chat.model=ai/gemma3:4B-F16
+
+        # Docker Model Runner doesn't support embeddings, so we need to disable them.
+        spring.ai.model.embedding=none
+      notes:
+        - lines: [1, 1]
+          text: DMR không kiểm tra key (API không xác thực), nhưng Spring AI vẫn cần thuộc tính có giá trị.
+        - lines: [2, 2]
+          text: Điểm mấu chốt duy nhất khác với Groq/OpenAI.
+        - lines: [3, 3]
+          text: '4B = 4 tỷ tham số, F16 = 2 byte mỗi tham số, tức khoảng 8 GB RAM. Xem mục Đào sâu "Đọc tên model".'
+        - lines: [6, 6]
+          text: Starter OpenAI cũng tự cấu hình embedding model; Docker Model Runner không hỗ trợ embedding nên tắt đi.
+    - file: Ví dụ từ tài liệu (getting-started) — Spring AI BOM
+      tab: pom.xml · BOM
+      lang: xml
+      code: |-
+        <dependencyManagement>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework.ai</groupId>
+                    <artifactId>spring-ai-bom</artifactId>
+                    <version>2.0.0</version>
+                    <type>pom</type>
+                    <scope>import</scope>
+                </dependency>
+            </dependencies>
+        </dependencyManagement>
+      notes:
+        - lines: [5, 5]
+          text: BOM chỉ quản lý phiên bản, không thêm thư viện nào. Sau khi import, các dependency `org.springframework.ai` không cần ghi `<version>`.
+        - lines: [6, 6]
+          text: Trang tài liệu vẫn ghi `2.0.0`. Project này dùng `2.1.0` (đã kiểm chứng).
+  pitfalls:
+    - Ghi version riêng cho từng dependency Spring AI thay vì dùng BOM. Hai module khác phiên bản gọi nhau sẽ build được nhưng chết lúc chạy với `NoSuchMethodError` (method mà module này gọi không còn tồn tại ở phiên bản module kia).
+    - Viết code gọi thẳng HTTP tới một nhà cung cấp (hoặc dùng SDK riêng của họ) trong code nghiệp vụ. Khi đổi nhà cung cấp phải viết lại.
+    - Tin hoàn toàn vào một trang tài liệu về tương thích phiên bản. Hãy build và chạy thật.
+    - App chạy trong container nhưng `base-url` vẫn là `localhost:12434`. Trong container, localhost là chính container; phải dùng `model-runner.docker.internal`.
+    - Thấy model local trả lời tiếng Việt lủng củng rồi đi sửa code. Model vài trăm triệu tham số vốn yếu; đường nối đúng là đủ cho bài này.
+  takeaways:
+    - Bài toán của Spring AI là nối **dữ liệu và API của bạn** với model, không phải chỉ gọi model.
+    - Code viết theo abstraction (`ChatClient`), nhà cung cấp nằm ở **dependency và cấu hình**.
+    - BOM quản lý phiên bản; starter mang auto-configuration.
+    - '"Tương thích OpenAI" là lý do một starter gọi được nhiều nhà cung cấp: mọi `.call()` cuối cùng là một `POST /chat/completions`.'
+  quiz:
+    - q: 'Vì sao `spring-ai-starter-model-openai` gọi được cả Groq lẫn Docker Model Runner mà không cần thư viện nào khác?'
+      options:
+        - Spring AI tự dịch request sang định dạng riêng của từng nhà cung cấp
+        - Groq và Docker Model Runner làm sẵn đúng API HTTP của OpenAI (cùng endpoint, cùng JSON), nên chỉ cần đổi `base-url`
+        - Groq và Docker gửi tiếp request lên server của OpenAI
+        - Starter OpenAI chứa sẵn model của cả Groq lẫn Docker
+      answer: 1
+      hint: Hai server khác nhau nhận cùng một request JSON. Điều đó nói gì về hai server?
+      explain: 'Mọi `.call()` cuối cùng là `POST {base-url}/chat/completions`. Nhà cung cấp nào "nói tiếng OpenAI" thì dùng được starter này. Nhưng tương thích không phải giống hệt: trường riêng như `include_reasoning` của Groq phải gửi qua `extra-body`.'
+    - q: 'Bạn đưa app Spring vào Docker Compose. Chạy ngoài container thì ổn, vào container thì báo "Connection refused" tới `localhost:12434`. Vì sao?'
+      options:
+        - Docker Model Runner không chạy được cùng Docker Compose
+        - Trong container, `localhost` là chính container đó; phải gọi `model-runner.docker.internal`
+        - Thiếu API key thật
+        - Cổng 12434 chỉ dùng được cho Groq
+      answer: 1
+      explain: Mỗi container có mạng riêng. Đây là lỗi rất hay gặp khi đóng gói app AI, không riêng gì DMR.
+    - q: 'Máy đồng nghiệp có 8 GB RAM. Họ chọn `ai/gemma3:4B-F16` để chạy local và máy treo cứng. Vì sao, và nên chọn gì?'
+      options:
+        - Do Docker lỗi, nên cài lại Docker
+        - '4 tỷ tham số × 2 byte (F16) ≈ 8 GB chỉ riêng trọng số. Nên chọn bản lượng tử hóa (Q4, khoảng 0,5 byte mỗi tham số) hoặc model nhỏ hơn'
+        - Model 4B chỉ chạy được trên cloud
+        - Phải tăng `max-tokens`
+      answer: 1
+      explain: 'Bộ nhớ ≈ số tham số × byte mỗi tham số. Biết nhẩm phép tính này, bạn chọn được model hợp với máy, hợp với server, và ước được chi phí hạ tầng.'
+    - q: Một năm sau, công ty chuyển từ Groq sang một model chạy trong máy chủ nội bộ có API tương thích OpenAI. Nếu code được viết đúng kiểu Spring AI, cần sửa gì?
+      options:
+        - Viết lại mọi controller gọi AI
+        - Chỉ đổi cấu hình (`base-url`, model, key), code Java giữ nguyên
+        - Đổi `ChatClient` sang một class khác
+        - Không thể, phải dùng SDK riêng của nhà cung cấp mới
+      answer: 1
+      hint: Code nghiệp vụ phụ thuộc vào cái gì, "ổ cắm" hay "phích cắm"?
+      explain: Đó là lý do có abstraction. Docker Model Runner trong bài tập là ví dụ thật.
+    - q: 'Câu "Connecting your enterprise Data and APIs with AI Models" cho thấy phần **khó nhất** khi làm ứng dụng AI thường nằm ở đâu?'
+      options:
+        - Ở việc gửi một câu hỏi tới model
+        - Ở việc đưa đúng dữ liệu và khả năng hành động của doanh nghiệp tới model, và tin được kết quả
+        - Ở việc chọn màu giao diện chatbot
+        - Ở việc tự huấn luyện một model mới
+      answer: 1
+      explain: Gần như mọi tính năng còn lại của Spring AI (RAG, Vector DB, Tool Calling, MCP, Evaluation…) đều phục vụ đúng việc này.
+    - q: 'Vì sao project chỉ cần ghi `<version>` cho `spring-ai-bom`, còn `spring-ai-starter-model-openai` thì không?'
+      options:
+        - Maven tự đoán phiên bản mới nhất
+        - BOM được import khai báo sẵn phiên bản tương thích cho mọi module Spring AI
+        - Starter không có phiên bản
+        - Spring Boot parent quản lý Spring AI
+      answer: 1
+      explain: '"Bill of Materials" = danh sách phiên bản đã được kiểm tra là chạy cùng nhau.'
+exercise:
+  level: 1
+  title: 'Một code, hai nhà cung cấp: Groq và model chạy trên máy bạn'
+  scenario: |-
+    Bạn bắt đầu project **my-ai-app** của riêng mình. Project này được dùng lại và mở rộng ở **mọi bài tập sau**.
+
+    Yêu cầu thật của nhiều công ty: dev và test chạy bằng **model local** (không tốn tiền, không lộ dữ liệu), production chạy bằng **model trên cloud**. Bạn sẽ làm đúng như vậy, **không sửa một dòng Java** khi chuyển đổi.
+  requirements:
+    - 'Tạo project tại start.spring.io: Maven, Java 25, Spring Boot 4.2.0, dependency **Spring Web**. Group `com.example`, artifact `my-ai-app`. Thêm `spring-ai-bom` 2.1.0 và `spring-ai-starter-model-openai`.'
+    - '`GET /api/hello?name=Lan` trả về `{"reply": "...", "model": "..."}`, trong đó `model` là **tên model thật đã trả lời**, đọc từ metadata của `ChatResponse`.'
+    - 'Profile `groq` (`application-groq.yml`): Groq, key từ biến môi trường `GROQ_API_KEY`.'
+    - 'Bật Docker Model Runner, tải `ai/smollm2`, rồi **gọi thử bằng curl trước** (bước 0 trong phần Code) để chắc model chạy, trước khi viết Java.'
+    - 'Tạo profile `local` (`application-local.yml`) trỏ tới `http://localhost:12434/engines/v1`.'
+    - Chạy app lần lượt với từng profile. Cùng một request, trường `model` phải khác nhau. Không sửa code Java giữa hai lần chạy.
+  starter:
+    file: src/main/java/com/example/myaiapp/HelloController.java
+    code: |-
+      @RestController
+      @RequestMapping("/api")
+      class HelloController {
+
+          private final ChatClient chatClient;
+
+          HelloController(ChatClient.Builder builder) {
+              // TODO: build the ChatClient from the auto-configured builder
+          }
+
+          @GetMapping("/hello")
+          Map<String, String> hello(@RequestParam(defaultValue = "bạn") String name) {
+              // TODO: call the model, read both the text and the model name from the ChatResponse
+              return null;
+          }
+      }
+  hints:
+    - 'Bật Model Runner: `docker desktop enable model-runner --tcp 12434`, hoặc trong Docker Desktop vào **Settings → AI → Enable Docker Model Runner** và bật cổng TCP 12434 cho máy host. Kiểm tra bằng `docker model status`. (Tài liệu Spring AI chỉ ghi cho Mac; trên Windows làm được, đã kiểm tra `docker model` có sẵn.) Tải model nhỏ: `docker model pull ai/smollm2`. Model khác xem tại hub.docker.com/u/ai.'
+    - 'Tên model thật nằm ở `chatResponse.getMetadata().getModel()`. Dùng `.call().chatResponse()` thay cho `.content()`.'
+    - '**Profile** là một bộ cấu hình có tên: file `application-local.yml` chỉ được nạp khi bật profile `local`, và đè lên `application.yml`. Chọn profile khi chạy: `mvn spring-boot:run -Dspring-boot.run.profiles=local`, hoặc trong IntelliJ: Run Configuration → Active profiles.'
+    - 'Máy có GPU NVIDIA: trong Settings → AI bật thêm **Enable GPU-backed inference** để model chạy nhanh hơn nhiều.'
+    - 'Profile `local` nên có `spring.ai.model.embedding: none` như tài liệu hướng dẫn. Profile `groq` nên có `extra-body.include_reasoning: false` cho model gpt-oss.'
+  verify:
+    steps:
+      - '`docker model ls` thấy model vừa tải.'
+      - 'Chạy với profile `local`, gọi `curl "http://localhost:8080/api/hello?name=Lan"`.'
+      - 'Mở Docker Desktop → Models → **Requests**, bấm vào request vừa rồi và đọc JSON mà Spring AI đã gửi.'
+      - Tắt app, chạy lại với profile `groq` (đã đặt `GROQ_API_KEY`), gọi lại đúng lệnh đó.
+    expect: 'Hai lần đều có `reply`; trường `model` lần đầu là model local (ví dụ `ai/smollm2`), lần sau là model của Groq. Không có file Java nào thay đổi. Câu chào của model local có thể lủng củng hoặc bằng tiếng Anh: đó là giới hạn của model nhỏ, không phải lỗi.'
+  solution:
+    - file: pom.xml (phần cần thêm)
+      lang: xml
+      code: |-
+        <properties>
+            <java.version>25</java.version>
+            <spring-ai.version>2.1.0</spring-ai.version>
+        </properties>
+
+        <dependencyManagement>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework.ai</groupId>
+                    <artifactId>spring-ai-bom</artifactId>
+                    <version>${spring-ai.version}</version>
+                    <type>pom</type>
+                    <scope>import</scope>
+                </dependency>
+            </dependencies>
+        </dependencyManagement>
+
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-web</artifactId>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-starter-model-openai</artifactId>
+            </dependency>
+        </dependencies>
+    - file: src/main/resources/application-groq.yml
+      lang: yaml
+      code: |-
+        spring:
+          ai:
+            openai:
+              api-key: ${GROQ_API_KEY}
+              base-url: https://api.groq.com/openai/v1
+              chat:
+                model: openai/gpt-oss-20b
+                extra-body:
+                  include_reasoning: false
+    - file: src/main/resources/application-local.yml
+      lang: yaml
+      code: |-
+        spring:
+          ai:
+            model:
+              embedding: none          # Docker Model Runner has no embeddings
+            openai:
+              api-key: local           # any non-empty value
+              base-url: http://localhost:12434/engines/v1
+              chat:
+                model: ai/smollm2
+    - file: HelloController.java
+      code: |-
+        package com.example.myaiapp;
+
+        import org.springframework.ai.chat.client.ChatClient;
+        import org.springframework.ai.chat.model.ChatResponse;
+        import org.springframework.web.bind.annotation.*;
+
+        import java.util.Map;
+
+        @RestController
+        @RequestMapping("/api")
+        class HelloController {
+
+            private final ChatClient chatClient;
+
+            HelloController(ChatClient.Builder builder) {
+                this.chatClient = builder.build();
+            }
+
+            @GetMapping("/hello")
+            Map<String, String> hello(@RequestParam(defaultValue = "bạn") String name) {
+                ChatResponse response = chatClient.prompt()
+                        .user("Chào " + name + " bằng một câu tiếng Việt thật thân thiện.")
+                        .call()
+                        .chatResponse();
+                return Map.of(
+                        "reply", response.getResult().getOutput().getText(),
+                        "model", String.valueOf(response.getMetadata().getModel()));
+            }
+        }

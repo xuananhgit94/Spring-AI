@@ -1,0 +1,23 @@
+# Local infrastructure for the Learning Hub backend.
+# Spring Boot (spring-boot-docker-compose) starts this automatically when the app runs,
+# or start it yourself: docker compose up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: learning-hub-postgres
+    environment:
+      POSTGRES_DB: learninghub
+      POSTGRES_USER: learninghub
+      POSTGRES_PASSWORD: learninghub   # local development only
+    ports:
+      - "5432:5432"
+    volumes:
+      - learninghub-data:/var/lib/postgresql/data   # data survives container restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learninghub -d learninghub"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  learninghub-data:

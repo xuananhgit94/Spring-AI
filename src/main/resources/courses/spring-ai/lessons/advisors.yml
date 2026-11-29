@@ -1,0 +1,338 @@
+slug: advisors
+emoji: 🧅
+title: Advisor là gì? Chuỗi trạm kiểm soát hai chiều
+summary: Viết logic dùng chung một lần, áp dụng cho mọi lần gọi AI.
+minutes: 8
+content:
+  docs:
+    - path: api/advisors.html
+      title: Advisors API
+      part: partial
+    - path: api/chatclient.html#_advisors
+      title: Chat Client API — Advisors
+      part: full
+  skills:
+    - Tự viết advisor (BaseAdvisor) và kiểm soát thứ tự chạy
+  problem: |-
+    Có những việc bạn muốn làm với **mọi** lần gọi AI: ghi log, đo thời gian, kiểm duyệt nội dung, thêm lịch sử chat, thêm tài liệu tham khảo (RAG)...
+
+    Viết lặp lại trong từng controller thì vừa dài vừa dễ quên. **Advisor** cho phép bạn viết những việc đó **một lần**, và chúng tự chạy quanh mỗi lần gọi model.
+  analogy:
+    emoji: 🧅
+    title: Các lớp vỏ hành / trạm kiểm soát hai chiều
+    text: |-
+      Hình dung request phải **đi xuyên qua các lớp vỏ hành** để vào tới lõi (model), rồi **đi ngược ra** qua đúng các lớp đó.
+
+      Lớp ngoài cùng (`order` nhỏ nhất) là lớp **đầu tiên khi đi vào** và **cuối cùng khi đi ra**. Vì vậy advisor đo thời gian được đặt ở ngoài cùng: nó bấm giờ trước tất cả và dừng giờ sau tất cả.
+  concepts:
+    - term: Advisor
+      text: Một "người chặn giữa đường" (interceptor), giống Servlet Filter hay Spring AOP, nhưng dành riêng cho lời gọi AI.
+    - term: 'BaseAdvisor: before() / after()'
+      text: '`before(request)`: chạy **trước** khi gọi model, có thể xem hoặc sửa request. `after(response)`: chạy **sau** khi có kết quả, có thể xem hoặc sửa response. Dùng được cho cả `call()` lẫn `stream()`.'
+    - term: getOrder()
+      text: 'Số **càng nhỏ** thì càng ở **ngoài**: chạy `before` sớm hơn và `after` muộn hơn. `Ordered.HIGHEST_PRECEDENCE` là số nhỏ nhất có thể.'
+    - term: context
+      text: '`Map` dùng chung trong suốt một request. Advisor ghi vào ở `before` và đọc lại ở `after`, hoặc truyền thông tin cho advisor khác.'
+    - term: defaultAdvisors và .advisors()
+      text: '`defaultAdvisors(...)` ở bean thì áp dụng cho mọi request. `.advisors(...)` trong một request thì chỉ thêm cho request đó.'
+    - term: 'API gốc: CallAdvisor / StreamAdvisor'
+      text: '`CallAdvisor.adviseCall(request, chain)` cho gọi thường, `StreamAdvisor.adviseStream(request, chain)` cho streaming. Bên trong, gọi `chain.nextCall(request)` / `chain.nextStream(request)` để chuyển tiếp. **Không gọi** tức là chặn request (khi đó phải tự tạo response). `BaseAdvisor` lo phần này hộ, bạn chỉ viết `before` / `after`.'
+    - term: AdvisorSpec
+      text: 'Trong `.advisors(a -> ...)`: `a.advisors(...)` thêm advisor, `a.param(key, value)` / `a.params(map)` truyền tham số cho advisor (ví dụ conversation id).'
+    - term: Advisor có sẵn
+      text: '`SimpleLoggerAdvisor` (log), `SessionAdvisors` (bộ nhớ, thay cho `MessageChatMemoryAdvisor` đã deprecated), `QuestionAnswerAdvisor` / `RetrievalAugmentationAdvisor` (RAG), `SafeGuardAdvisor` (chặn từ khóa), `ToolCallingAdvisor` (gọi tool), `StructuredOutputValidationAdvisor` (kiểm tra JSON). Ví dụ `ReReadingAdvisor` trong tài liệu là advisor tự viết.'
+    - term: Best practices (theo tài liệu)
+      text: Mỗi advisor làm **một việc**. Chia sẻ trạng thái qua context. Nên hỗ trợ cả streaming lẫn gọi thường. Cân nhắc kỹ thứ tự. Hai advisor có **cùng order** thì không đảm bảo thứ tự nào chạy trước.
+  figures:
+    - src: advisors-flow.jpg
+      docs: api/advisors.html
+      caption: 'Một advisor xử lý hai lần: trước khi request đi xuống model (bước 2) và sau khi response đi lên (bước 5). Đó là lý do gọi là trạm kiểm soát hai chiều.'
+    - src: advisors-api-classes.jpg
+      docs: api/advisors.html#_core_components
+      caption: 'Các interface chính: CallAdvisor cho gọi thường, StreamAdvisor cho streaming, cả hai kế thừa Advisor và Ordered (getOrder quyết định thứ tự).'
+  diagram:
+    title: 'defaultChatClient: 2 advisor mặc định'
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: timer
+        label: ExecutionTime…
+        emoji: ⏱️
+        color: warn
+      - id: logger
+        label: SimpleLogger…
+        emoji: 📜
+        color: warn
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: timer
+        label: .call().content()
+        note: 'Request đi vào lớp ngoài cùng: `ExecutionTimeLoggingAdvisor` (order = `HIGHEST_PRECEDENCE + 100`, rất nhỏ).'
+      - from: timer
+        to: timer
+        label: 'before(): ghi giờ bắt đầu'
+        note: Ghi `System.currentTimeMillis()` vào **context**, và in log `[Advisor:Before]`.
+      - from: timer
+        to: logger
+        label: chain → advisor kế tiếp
+        note: 'Chuyển request cho advisor có order lớn hơn: `SimpleLoggerAdvisor` (order 0).'
+      - from: logger
+        to: logger
+        label: 'before(): log request'
+        note: Ghi log nội dung request ở mức DEBUG.
+      - from: logger
+        to: model
+        label: gọi model
+        note: 'Hết advisor, tới lõi: ChatModel.'
+      - from: model
+        to: groq
+        label: HTTP POST
+        note: ''
+      - from: groq
+        to: model
+        label: kết quả
+        kind: return
+        note: ''
+      - from: model
+        to: logger
+        label: ChatResponse
+        kind: return
+        note: Bắt đầu **đi ngược ra**.
+      - from: logger
+        to: logger
+        label: 'after(): log response'
+        note: SimpleLoggerAdvisor ghi log câu trả lời.
+      - from: logger
+        to: timer
+        label: trả ra ngoài
+        kind: return
+        note: ''
+      - from: timer
+        to: timer
+        label: 'after(): tính thời gian'
+        note: Đọc lại giờ bắt đầu từ context, trừ ra được tổng thời gian, rồi in `[Advisor:After] LLM Call completed in … ms`.
+      - from: timer
+        to: controller
+        label: kết quả
+        kind: return
+        note: Controller không hề biết đã có 2 advisor chạy quanh lời gọi của nó.
+  code:
+    - file: advisors/ExecutionTimeLoggingAdvisor.java (rút gọn)
+      code: |-
+        @Component
+        public class ExecutionTimeLoggingAdvisor implements BaseAdvisor {
+
+            private static final String START_TIME_KEY = "advisor_start_time_ms";
+
+            @Override
+            public int getOrder() {
+                // Run before tool calling advisor or logger
+                return Ordered.HIGHEST_PRECEDENCE + 100;
+            }
+
+            @Override
+            public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+                long startTime = System.currentTimeMillis();
+                log.info("[Advisor:Before] ... UserMessage length: {}", userText.length());
+                request.context().put(START_TIME_KEY, startTime);
+                return request;
+            }
+
+            @Override
+            public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+                Object startTimeObj = response.context().get(START_TIME_KEY);
+                long duration = (startTimeObj instanceof Long startTime) ? (System.currentTimeMillis() - startTime) : -1;
+                log.info("[Advisor:After] LLM Call completed in {} ms. ...", duration);
+                return response;
+            }
+        }
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: '`BaseAdvisor` chỉ yêu cầu bạn viết `before` và `after`. Phần nối chuỗi (chain) được lo sẵn.'
+        - lines:
+            - 7
+            - 10
+          text: Order rất nhỏ nên đây là **lớp ngoài cùng**.
+        - lines:
+            - 15
+            - 15
+          text: Chỉ log **độ dài** câu hỏi ở mức INFO, không log nội dung, để tránh lộ dữ liệu người dùng.
+        - lines:
+            - 16
+            - 16
+          text: Ghi giờ bắt đầu vào **context** của request.
+        - lines:
+            - 22
+            - 23
+          text: Lấy lại giờ bắt đầu từ context rồi tính thời gian.
+    - file: controller/AdvisorAndMemoryController.java (/custom-logger)
+      code: |-
+        SimpleLoggerAdvisor customLogger = new SimpleLoggerAdvisor(
+                request -> "[AUDIT LOG REQ] Instructions: " + request.prompt().getInstructions().size() + ", User: " + ...,
+                response -> "[AUDIT LOG RES] Output: " + ...,
+                0
+        );
+
+        String answer = this.defaultChatClient.prompt()
+                .advisors(customLogger)
+                .user(message)
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 2
+            - 3
+          text: Tự quy định **cách in** request và response ra log.
+        - lines:
+            - 4
+            - 4
+          text: Order = 0.
+        - lines:
+            - 8
+            - 8
+          text: Thêm advisor **cho riêng request này**, chạy cùng với 2 advisor mặc định.
+  demos:
+    - type: json
+      id: logger
+      title: Gọi và xem log của advisor
+      path: /api/spring-ai/advisor/custom-logger
+      params:
+        - name: message
+          label: Câu hỏi
+          default: Explain Spring Boot in 10 words
+      after: 👀 Giờ mở **console của IntelliJ** và tìm `[Advisor:Before]`, `[AUDIT LOG REQ]`, `[AUDIT LOG RES]`, `[Advisor:After] LLM Call completed in … ms`. Thứ tự các dòng log chính là thứ tự các lớp vỏ hành.
+  pitfalls:
+    - Hai advisor có **cùng order** thì thứ tự giữa chúng không được đảm bảo. Hãy đặt order khác nhau nếu thứ tự quan trọng.
+    - Log toàn bộ prompt ở mức INFO trên môi trường thật có thể làm lộ dữ liệu cá nhân của người dùng.
+  takeaways:
+    - Advisor = logic dùng chung, chạy quanh mỗi lần gọi model.
+    - '`order` nhỏ = lớp ngoài: `before` sớm, `after` muộn.'
+    - '`context` là sổ ghi chú dùng chung trong một request.'
+  quiz:
+    - q: Advisor A có order 10, advisor B có order 50. Thứ tự chạy là gì?
+      options:
+        - A.before → B.before → model → B.after → A.after
+        - B.before → A.before → model → A.after → B.after
+        - A.before → B.before → model → A.after → B.after
+        - Ngẫu nhiên
+      answer: 0
+      explain: 'Order nhỏ là lớp ngoài: vào đầu tiên, ra cuối cùng.'
+    - q: '`ExecutionTimeLoggingAdvisor` truyền giờ bắt đầu từ `before()` sang `after()` bằng cách nào?'
+      options:
+        - Biến static
+        - Ghi vào `context` của request
+        - Gửi cho Groq rồi đọc lại
+        - Lưu vào database
+      answer: 1
+      explain: '`request.context().put(...)`, sau đó `response.context().get(...)`.'
+exercise:
+  level: 4
+  title: Tự viết advisor Re-Reading (Re2)
+  scenario: 'Tài liệu Spring AI có ví dụ advisor **Re2**: lặp lại câu hỏi để model "đọc hai lần", giúp suy luận tốt hơn. Hãy tự cài đặt nó, đồng thời quan sát thứ tự chạy của các advisor.'
+  requirements:
+    - 'Tạo `ReReadingAdvisor implements BaseAdvisor`: trong `before()`, biến user message thành `"{câu hỏi}\nRead the question again: {câu hỏi}"`.'
+    - 'Tạo thêm `StopwatchAdvisor implements BaseAdvisor` (order `Ordered.HIGHEST_PRECEDENCE`): ghi thời điểm vào `context` ở `before()`, in số ms ở `after()`.'
+    - Gắn cả hai advisor cùng `SimpleLoggerAdvisor` vào endpoint `GET /api/reason?q=...`. Bật log DEBUG cho package advisor.
+    - 'Đọc log và trả lời: advisor nào chạy `before` đầu tiên, và chạy `after` cuối cùng?'
+  starter:
+    file: ReReadingAdvisor.java
+    code: |-
+      public class ReReadingAdvisor implements BaseAdvisor {
+
+          @Override
+          public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+              String question = request.prompt().getUserMessage().getText();
+              // TODO: build the augmented text, then return request.mutate().prompt(...).build()
+              return request;
+          }
+
+          @Override
+          public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+              return response;
+          }
+
+          @Override
+          public int getOrder() {
+              return 0;
+          }
+      }
+  hints:
+    - 'Thay user message: `request.mutate().prompt(request.prompt().augmentUserMessage(newText)).build()`.'
+    - 'Truyền dữ liệu từ `before` sang `after`: ghi vào `request.context().put(...)` rồi đọc lại bằng `response.context().get(...)`.'
+    - 'Bật log: `logging.level.org.springframework.ai.chat.client.advisor=DEBUG`.'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/reason?q=Mot%20qua%20tao%20va%20mot%20qua%20cam%20gia%201.1%20USD..."`'
+      - Mở console để đọc log
+    expect: Log của SimpleLoggerAdvisor cho thấy câu hỏi xuất hiện **hai lần** trong prompt. StopwatchAdvisor in số ms sau cùng.
+  solution:
+    - file: ReReadingAdvisor.java + StopwatchAdvisor.java
+      code: |-
+        public class ReReadingAdvisor implements BaseAdvisor {
+
+            @Override
+            public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+                String q = request.prompt().getUserMessage().getText();
+                String augmented = q + "\nRead the question again: " + q;
+                return request.mutate()
+                        .prompt(request.prompt().augmentUserMessage(augmented))
+                        .build();
+            }
+
+            @Override
+            public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+                return response;
+            }
+
+            @Override
+            public int getOrder() {
+                return 0;
+            }
+        }
+
+        public class StopwatchAdvisor implements BaseAdvisor {
+
+            private static final Logger log = LoggerFactory.getLogger(StopwatchAdvisor.class);
+
+            @Override
+            public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+                request.context().put("t0", System.currentTimeMillis());
+                return request;
+            }
+
+            @Override
+            public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+                long t0 = (Long) response.context().get("t0");
+                log.info("Took {} ms", System.currentTimeMillis() - t0);
+                return response;
+            }
+
+            @Override
+            public int getOrder() {
+                return Ordered.HIGHEST_PRECEDENCE;   // outermost: first in, last out
+            }
+        }
+    - file: ReasonController.java
+      code: |-
+        @GetMapping("/api/reason")
+        Map<String, String> reason(@RequestParam String q) {
+            String answer = chatClient.prompt()
+                    .advisors(new StopwatchAdvisor(), new ReReadingAdvisor(), new SimpleLoggerAdvisor())
+                    .user(q)
+                    .call()
+                    .content();
+            return Map.of("answer", answer);
+        }
+        // StopwatchAdvisor (HIGHEST_PRECEDENCE) runs before() first and after() last.

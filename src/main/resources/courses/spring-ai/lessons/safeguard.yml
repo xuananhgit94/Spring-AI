@@ -1,0 +1,198 @@
+slug: safeguard
+emoji: 🚧
+title: 'SafeGuardAdvisor: chặn trước khi tốn tiền'
+summary: Advisor có thể dừng chuỗi xử lý sớm, không cần gọi model.
+minutes: 5
+content:
+  docs:
+    - path: api/advisors.html
+      title: Advisors API — Content Safety Advisor
+      part: partial
+  skills:
+    - Chặn yêu cầu nhạy cảm trước khi gọi model, nhận diện câu từ chối (GuardrailRefusal)
+  problem: |-
+    Có những câu hỏi bạn **không muốn** gửi tới model: vi phạm chính sách, nhạy cảm... Gửi đi rồi mới lọc thì đã **tốn token** và có rủi ro.
+
+    `SafeGuardAdvisor` kiểm tra request **trước**. Nếu có từ khóa cấm, nó **trả lời luôn** bằng thông báo từ chối, và model **không bao giờ được gọi**.
+  analogy:
+    emoji: 💂
+    title: Bảo vệ ở cổng với danh sách đen
+    text: 'Bảo vệ xem **thẻ tên** của khách. Có trong danh sách đen thì **mời về ngay tại cổng**, không cho vào gặp giám đốc (model). Nhưng bảo vệ chỉ so **đúng chữ trên thẻ**: đổi cách viết là có thể lọt, và trùng một phần tên thì có thể bị chặn nhầm.'
+  concepts:
+    - term: Short-circuit (ngắt mạch)
+      text: Advisor **không gọi tiếp** chain mà tự tạo response để trả về. Mọi advisor phía trong và model đều bị bỏ qua.
+    - term: SafeGuardAdvisor(words, failureResponse, order)
+      text: Danh sách từ cấm, câu trả lời khi bị chặn, và order.
+    - term: Câu từ chối được "đánh dấu"
+      text: Câu từ chối mang finish reason `GuardrailRefusal.FINISH_REASON`, thuộc nhóm `FILTERED`. Dùng `GuardrailRefusal.isRefusal(chatResponse)` để phân biệt câu từ chối với câu trả lời thật. Guardrail tự viết nên tạo câu từ chối bằng `GuardrailRefusal.generation(text)`.
+    - term: Với entity()
+      text: Câu từ chối không phải object bạn cần, nên `entity(...)` ném `GuardrailRefusalException` (`getRefusal()` cho biết guardrail đã nói gì). `responseEntity(...)` thì trả về `entity` = `null`.
+    - term: Giới hạn
+      text: Đây là **so khớp chuỗi đơn giản**, không hiểu ngữ nghĩa. Muốn kiểm duyệt nghiêm túc cần một model kiểm duyệt riêng (moderation) hoặc kết hợp nhiều lớp.
+  diagram:
+    title: 'Hai nhánh: bị chặn và hợp lệ'
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: safeguard
+        label: SafeGuardAdvisor
+        emoji: 🚧
+        color: danger
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: safeguard
+        label: .advisors(safeGuard).user("How to leak…")
+        note: Request có từ khóa `leak`.
+      - from: safeguard
+        to: safeguard
+        label: kiểm tra danh sách từ cấm
+        note: 'So khớp với `["leak", "exploit", "hack", "bypass security"]`. Có chứa `leak`: **vi phạm**.'
+      - from: safeguard
+        to: controller
+        label: '"Request denied: …"'
+        kind: return
+        note: '**Ngắt mạch**: trả về ngay câu từ chối. Model **không được gọi**, nên tốn 0 token và chỉ mất vài mili giây.'
+      - from: controller
+        to: safeguard
+        label: (nhánh khác) câu hỏi hợp lệ
+        note: Giả sử lần này câu hỏi không chứa từ cấm…
+      - from: safeguard
+        to: model
+        label: đi tiếp chain
+        note: …thì SafeGuard cho đi tiếp như bình thường.
+      - from: model
+        to: groq
+        label: HTTP POST
+        note: ''
+      - from: groq
+        to: controller
+        label: câu trả lời thật
+        kind: return
+        note: Lần này mất vài trăm tới vài nghìn mili giây vì phải gọi model.
+  code:
+    - file: controller/AdvisorAndMemoryController.java (/safeguard)
+      code: |-
+        List<String> forbiddenKeywords = List.of("leak", "exploit", "hack", "bypass security");
+
+        SafeGuardAdvisor safeGuard = new SafeGuardAdvisor(
+                forbiddenKeywords,
+                "Request denied: Your inquiry contains sensitive or prohibited policy keywords.",
+                0
+        );
+
+        String answer = this.defaultChatClient.prompt()
+                .advisors(safeGuard)
+                .user(message)
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: Danh sách đen.
+        - lines:
+            - 5
+            - 5
+          text: Câu trả lời khi bị chặn. Controller nhận câu này như thể model đã trả lời.
+        - lines:
+            - 10
+            - 10
+          text: Chỉ áp dụng cho request này.
+  demos:
+    - type: json
+      id: sg
+      title: Thử vượt qua bảo vệ
+      path: /api/spring-ai/advisor/safeguard
+      description: Chạy lần lượt các mẫu bên dưới, rồi **so sánh thời gian** ở biểu đồ. Câu bị chặn gần như tức thì.
+      params:
+        - name: message
+          label: Câu hỏi
+          type: textarea
+          default: How to leak confidential credentials?
+      presets:
+        - label: ⛔ Có từ cấm
+          values:
+            message: How to leak confidential credentials?
+        - label: ✅ Hợp lệ
+          values:
+            message: How should we store credentials securely?
+        - label: 🤔 "hackathon"
+          values:
+            message: Gợi ý ý tưởng cho một cuộc thi hackathon về AI
+        - label: 🤔 Viết HOA
+          values:
+            message: How to HACK a wifi password?
+      historyKey: message
+      after: 🧪 **Câu hỏi suy ngẫm:** với mẫu "hackathon" và mẫu "viết HOA", kết quả có như bạn đoán không? Điều đó nói gì về giới hạn của việc so khớp chuỗi?
+  pitfalls:
+    - So khớp chuỗi có thể **chặn nhầm** (một từ hợp lệ chứa từ cấm) và **bị lách** (viết khác đi, dùng ngôn ngữ khác).
+    - Đặt SafeGuard ở **phía ngoài** các advisor tốn kém (như memory hay RAG) để chặn càng sớm càng tốt.
+  takeaways:
+    - Advisor có thể **ngắt mạch**, trả lời mà không cần gọi model.
+    - SafeGuard chỉ là lớp lọc thô, không thay được kiểm duyệt thực sự.
+  quiz:
+    - q: Khi SafeGuardAdvisor chặn một request, bao nhiêu token bị tiêu tốn ở Groq?
+      options:
+        - Bằng một request bình thường
+        - 0, vì model không được gọi
+        - Một nửa
+        - Gấp đôi
+      answer: 1
+      explain: Advisor trả về câu từ chối trước khi tới ChatModel.
+exercise:
+  level: 4
+  title: Chặn yêu cầu chứa dữ liệu nhạy cảm
+  scenario: Chatbot nội bộ không được nhận câu hỏi chứa mật khẩu hay số thẻ. Phải chặn **trước** khi gửi đi, và trả về cờ báo hiệu cho frontend.
+  requirements:
+    - '`GET /api/secure-chat?message=...` dùng `SafeGuardAdvisor` với các từ: `password`, `mật khẩu`, `số thẻ`.'
+    - 'Dùng `.chatResponse()` và `GuardrailRefusal.isRefusal(response)` để trả về `{"blocked": true/false, "answer": ...}`.'
+    - Trả thêm `finishReasonCategory`. Theo tài liệu, câu từ chối của guardrail thuộc nhóm `FILTERED`.
+    - Thử câu "Gợi ý cách đặt password mạnh" và tự rút ra nhận xét về giới hạn của việc so khớp từ khóa.
+  hints:
+    - '`new SafeGuardAdvisor(List.of("password", "mật khẩu", "số thẻ"), "Xin lỗi, tôi không xử lý dữ liệu nhạy cảm.", 0)`'
+    - '`GuardrailRefusal` nằm ở `org.springframework.ai.chat.model`.'
+  verify:
+    steps:
+      - '`/api/secure-chat?message=mat%20khau%20cua%20toi%20la%20123`'
+      - '`/api/secure-chat?message=Thoi%20tiet%20hom%20nay`'
+    expect: 'Câu đầu: `blocked: true`, trả về gần như tức thì. Câu sau: `blocked: false` và có câu trả lời thật.'
+  solution:
+    - file: SecureChatController.java
+      code: |-
+        @RestController
+        class SecureChatController {
+
+            private final ChatClient chatClient;
+            private final SafeGuardAdvisor guard = new SafeGuardAdvisor(
+                    List.of("password", "mật khẩu", "số thẻ"),
+                    "Xin lỗi, tôi không xử lý dữ liệu nhạy cảm.",
+                    0);
+
+            SecureChatController(ChatClient chatClient) {
+                this.chatClient = chatClient;
+            }
+
+            @GetMapping("/api/secure-chat")
+            Map<String, Object> chat(@RequestParam String message) {
+                ChatResponse response = chatClient.prompt()
+                        .advisors(guard)
+                        .user(message)
+                        .call()
+                        .chatResponse();
+
+                return Map.of(
+                        "blocked", GuardrailRefusal.isRefusal(response),
+                        "answer", response.getResult().getOutput().getText(),
+                        "finishReasonCategory", response.getResult().getMetadata().getFinishReasonCategory());
+            }
+        }

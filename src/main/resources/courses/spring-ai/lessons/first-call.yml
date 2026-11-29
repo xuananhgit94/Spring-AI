@@ -1,0 +1,239 @@
+slug: first-call
+emoji: 👋
+title: 'Lần gọi đầu tiên: prompt → call → content'
+summary: Ba bước cốt lõi mà mọi đoạn code Spring AI đều có.
+minutes: 5
+content:
+  docs:
+    - path: api/chatclient.html#_chatclient_fluent_api
+      title: Chat Client API — Fluent API
+      part: full
+    - path: api/chatclient.html#_call_return_values
+      title: Chat Client API — call() return values
+      part: partial
+  skills:
+    - Gọi model bằng Fluent API và hiểu chính xác lúc nào request được gửi
+  problem: Bạn muốn hỏi AI một câu và nhận lại **một chuỗi văn bản**. Spring AI cho bạn viết việc đó thành một "câu" gồm các method nối nhau, gọi là **Fluent API**. Đọc từ trái sang phải là hiểu.
+  analogy:
+    emoji: 🍜
+    title: Giống như gọi món ở quán
+    text: |-
+      `prompt()` = **mở phiếu gọi món** → `.user("phở bò")` = **ghi món** → `.call()` = **chọn "đứng chờ lấy cả tô"** (thay vì `stream()` = mang ra từng phần) → `.content()` = **nộp phiếu, bếp mới bắt đầu nấu**, và bạn nhận đúng tô phở, không cần hóa đơn.
+
+      Nếu muốn cả hóa đơn (đã dùng bao nhiêu token...), bạn dùng `.chatResponse()` thay cho `.content()` (Chương 2).
+  concepts:
+    - term: prompt()
+      text: Mở một request mới, chưa có gì. Sau đó bạn thêm `.system(...)`, `.user(...)`, `.advisors(...)`... tùy ý.
+    - term: prompt(String)
+      text: 'Viết tắt: `prompt("câu hỏi")` giống hệt `prompt().user("câu hỏi")`.'
+    - term: prompt(Prompt)
+      text: Truyền vào một đối tượng `Prompt` đã dựng sẵn (có thể gồm nhiều message và tùy chọn). Hữu ích khi prompt được tạo ở chỗ khác.
+    - term: call() và stream()
+      text: 'Chọn **chế độ nhận kết quả**. `call()`: chờ model viết xong rồi nhận cả cục. `stream()`: nhận **từng mảnh** ngay khi model vừa viết ra (Chương 3).'
+    - term: content()
+      text: Lấy riêng phần chữ của câu trả lời, kiểu `String`. Đây cũng là lúc request **thực sự được gửi đi**.
+    - term: Sau call() có thể lấy gì?
+      text: '`content()` → `String`; `chatResponse()` → `ChatResponse` (kèm token, metadata); `chatClientResponse()` → thêm context của advisor; `entity(...)` → object Java; `responseEntity(...)` → cả `ChatResponse` lẫn object. Chương 2 sẽ đi qua từng loại.'
+  diagram:
+    title: 'call() là gọi đồng bộ: luồng xử lý đứng chờ'
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: client
+        label: prompt()
+        note: Tạo một "phiếu yêu cầu" trống. Chưa có gì được gửi đi.
+      - from: controller
+        to: client
+        label: .user(message)
+        note: Ghi câu hỏi vào phiếu dưới dạng **user message**. Vẫn chưa gửi.
+      - from: controller
+        to: client
+        label: .call()
+        note: 'Bất ngờ: **vẫn chưa gửi gì!** `call()` chỉ chọn chế độ "gọi đồng bộ" và trả về một `CallResponseSpec`, nơi bạn chọn muốn nhận kết quả dạng gì.'
+      - from: controller
+        to: client
+        label: .content()
+        note: Controller nói *tôi muốn phần chữ*. **Lúc này mới thực sự chạy**, và thread của controller bị chặn cho tới khi có câu trả lời đầy đủ.
+      - from: client
+        to: model
+        label: call(Prompt)
+        note: ChatClient gộp system mặc định + user message thành `Prompt`, cho đi qua advisor, rồi giao cho ChatModel.
+      - from: model
+        to: groq
+        label: HTTP POST
+        note: Gửi JSON tới Groq.
+      - from: groq
+        to: model
+        label: toàn bộ câu trả lời
+        kind: return
+        note: Groq chỉ trả về **một lần**, khi đã viết xong hết.
+      - from: model
+        to: client
+        label: ChatResponse
+        kind: return
+        note: Đối tượng chứa câu trả lời + metadata.
+      - from: client
+        to: controller
+        label: String
+        kind: return
+        note: '`content()` bóc lấy phần chữ trong ChatResponse. Controller nhận về một chuỗi Java bình thường và chạy tiếp.'
+  code:
+    - file: controller/BasicChatClientController.java
+      code: |-
+        @GetMapping("/simple")
+        public Map<String, String> simpleGeneration(@RequestParam(defaultValue = "Explain Spring AI in two sentences") String message) {
+            String content = this.defaultChatClient.prompt()
+                    .user(message)
+                    .call()
+                    .content();
+            return Map.of("completion", content);
+        }
+      notes:
+        - lines:
+            - 3
+            - 3
+          text: '`defaultChatClient` là bean `@Primary` mà bạn đã thấy ở bài trước.'
+        - lines:
+            - 4
+            - 4
+          text: Câu hỏi của người dùng trở thành **user message**.
+        - lines:
+            - 5
+            - 6
+          text: '`call()` gọi và chờ, `content()` lấy phần chữ.'
+        - lines:
+            - 7
+            - 7
+          text: 'Trả về `Map`, Spring tự chuyển thành JSON `{"completion": "..."}`.'
+    - file: controller/BasicChatClientController.java (/overloads)
+      code: |-
+        String response;
+        if ("prompt-object".equalsIgnoreCase(mode)) {
+            // Using prompt(Prompt prompt) overload
+            Prompt promptObj = new Prompt(input);
+            response = this.defaultChatClient.prompt(promptObj).call().content();
+        } else {
+            // Using prompt(String content) convenience overload
+            response = this.defaultChatClient.prompt(input).call().content();
+        }
+      notes:
+        - lines:
+            - 4
+            - 5
+          text: Dựng sẵn một đối tượng `Prompt` rồi đưa vào. `new Prompt(String)` tạo một prompt có một user message.
+        - lines:
+            - 8
+            - 8
+          text: 'Cách viết tắt: đưa thẳng chuỗi vào `prompt(...)`. Kết quả **giống hệt** cách ở trên.'
+  demos:
+    - type: json
+      id: overloads
+      title: So sánh prompt(String) và prompt(Prompt)
+      path: /api/spring-ai/basic/overloads
+      description: Chạy lần lượt cả hai chế độ với cùng một câu hỏi. Kết quả tương đương, chỉ khác **cách bạn viết code**.
+      params:
+        - name: mode
+          label: Cách tạo prompt
+          type: select
+          default: string
+          options:
+            - value: string
+              label: 'prompt(String): viết tắt'
+            - value: prompt-object
+              label: 'prompt(Prompt): đối tượng dựng sẵn'
+        - name: input
+          label: Câu hỏi
+          default: Thủ đô của Việt Nam là gì? Trả lời 1 câu.
+          wide: true
+      historyKey: mode
+  pitfalls:
+    - Viết `.call()` mà không gọi tiếp `.content()` / `.chatResponse()` / `.entity()` thì **chưa có gì được gửi đi**. Những method lấy kết quả này mới là thứ kích hoạt request.
+    - '`call()` **chặn thread**. Với câu trả lời dài (10–20 giây), người dùng phải chờ trắng màn hình. Xem Chương 3 để biết cách khắc phục.'
+  takeaways:
+    - 'Công thức: `prompt()` → thêm message → `call()` → `content()`.'
+    - '`prompt(String)` chỉ là viết tắt của `prompt().user(String)`.'
+  quiz:
+    - q: Với `client.prompt().user(q).call().content()`, request thực sự được gửi tới Groq ở bước nào?
+      options:
+        - '`prompt()`'
+        - '`.user(q)`'
+        - '`.call()`'
+        - '`.content()`'
+      answer: 3
+      hint: '`call()` trả về một `CallResponseSpec`, tức là bạn vẫn còn đang chọn kiểu kết quả.'
+      explain: '`call()` chỉ chọn chế độ đồng bộ. Các method lấy kết quả (`content()`, `chatResponse()`, `entity()`...) mới kích hoạt request.'
+    - q: '`.content()` trả về gì?'
+      options:
+        - Một `ChatResponse` đầy đủ metadata
+        - 'Một `String`: phần chữ của câu trả lời'
+        - Một `Flux<String>`
+        - JSON thô từ Groq
+      answer: 1
+      explain: Muốn metadata (token, lý do dừng...) thì dùng `.chatResponse()`.
+exercise:
+  level: 1
+  title: Từ điển thuật ngữ IT
+  scenario: Team bạn có nhiều bạn mới vào nghề. Hãy làm API giải thích nhanh một thuật ngữ IT bằng tiếng Việt, và thử cả ba cách mở prompt của Fluent API.
+  requirements:
+    - '`GET /api/glossary?term=Kubernetes` trả về `{"term": ..., "explanation": ...}`, giải thích trong tối đa 2 câu tiếng Việt.'
+    - Viết endpoint thứ hai `GET /api/glossary/v2?term=...` dùng `prompt(String)`, và endpoint thứ ba `/v3` dùng `prompt(new Prompt(...))`.
+    - 'Ghi chú lại trong code (comment): request thực sự được gửi đi ở method nào?'
+  hints:
+    - '`prompt(String)` là cách viết tắt của `prompt().user(String)`.'
+    - '`new Prompt("...")` tạo một prompt có một user message. Class `Prompt` nằm ở `org.springframework.ai.chat.prompt`.'
+    - '`call()` chỉ chọn chế độ đồng bộ. `content()` mới kích hoạt request.'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/glossary?term=Kubernetes"`'
+      - Gọi thêm `/v2` và `/v3` với cùng thuật ngữ
+    expect: Cả 3 endpoint đều trả về lời giải thích ngắn. Cách viết code khác nhau, kết quả tương đương.
+  solution:
+    - file: GlossaryController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api/glossary")
+        class GlossaryController {
+
+            private static final String INSTRUCTION = "Giải thích thuật ngữ IT sau cho người mới, tối đa 2 câu tiếng Việt: ";
+            private final ChatClient chatClient;
+
+            GlossaryController(ChatClient.Builder builder) {
+                this.chatClient = builder.build();
+            }
+
+            @GetMapping
+            Map<String, String> explain(@RequestParam String term) {
+                String text = chatClient.prompt()
+                        .user(INSTRUCTION + term)
+                        .call()      // only chooses synchronous mode
+                        .content();  // <- the request is sent HERE
+                return Map.of("term", term, "explanation", text);
+            }
+
+            @GetMapping("/v2")
+            Map<String, String> explainV2(@RequestParam String term) {
+                return Map.of("term", term, "explanation", chatClient.prompt(INSTRUCTION + term).call().content());
+            }
+
+            @GetMapping("/v3")
+            Map<String, String> explainV3(@RequestParam String term) {
+                Prompt prompt = new Prompt(INSTRUCTION + term);
+                return Map.of("term", term, "explanation", chatClient.prompt(prompt).call().content());
+            }
+        }

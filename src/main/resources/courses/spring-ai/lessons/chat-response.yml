@@ -1,0 +1,270 @@
+slug: chat-response
+emoji: 🧾
+title: 'Không chỉ là chữ: ChatResponse và token'
+summary: 'Xem "hóa đơn" của mỗi lần gọi: bao nhiêu token, vì sao model dừng lại.'
+minutes: 6
+content:
+  docs:
+    - path: api/chatclient.html#_returning_a_chatresponse
+      title: Chat Client API — Returning a ChatResponse
+      part: full
+    - path: api/usage-handling.html
+      title: Chat Response Metadata
+      part: partial
+  skills:
+    - Đọc token usage, model, finish reason category từ ChatResponse
+  problem: |-
+    `.content()` chỉ cho bạn phần chữ. Nhưng khi làm sản phẩm thật, bạn còn cần biết:
+
+    - Lần gọi này **tốn bao nhiêu token**? (để tính chi phí, đặt giới hạn)
+    - Model dừng vì **đã nói xong**, hay vì **chạm giới hạn độ dài** và bị cắt ngang?
+    - Model nào **thực sự** đã trả lời?
+  analogy:
+    emoji: 🧾
+    title: Tô phở, hóa đơn và sổ giao ca
+    text: |-
+      `.content()` = chỉ lấy **tô phở**.
+      `.chatResponse()` = lấy **tô phở + hóa đơn** (số token) **+ ghi chú của bếp** (lý do dừng, tên model).
+      `.chatClientResponse()` = thêm cả **sổ giao ca** (`context`): nơi các advisor ghi chú cho nhau trong lúc xử lý request.
+  concepts:
+    - term: ChatResponse
+      text: Kết quả đầy đủ từ model. `getResult().getOutput().getText()` là phần chữ; `getMetadata().getUsage()` là số token; `getMetadata().getModel()` là tên model.
+    - term: Prompt tokens và Completion tokens
+      text: '**Prompt tokens**: số token bạn gửi đi (system + user + lịch sử). **Completion tokens**: số token model viết ra. Thường completion đắt hơn.'
+    - term: getFinishReason()
+      text: 'Lý do dừng **theo tên riêng của nhà cung cấp**: `stop`, `length`, `end_turn`, `content_filter`, `SAFETY`… Mỗi hãng gọi một kiểu.'
+    - term: getFinishReasonCategory()
+      text: 'Spring AI quy về enum chung `FinishReasonCategory`: `COMPLETED` (nói xong), `TRUNCATED` (bị cắt vì giới hạn token), `TOOL_CALL` (muốn gọi tool), `FILTERED` (bị bộ lọc an toàn chặn hoặc model từ chối), `OTHER`, `UNSPECIFIED`. Code của bạn nên kiểm tra **category** để không phụ thuộc nhà cung cấp.'
+    - term: hasFinishReasonCategory(…)
+      text: '`chatResponse.hasFinishReasonCategory(FinishReasonCategory.TRUNCATED)` cho biết có generation nào kết thúc theo nhóm đó không.'
+    - term: ChatClientResponse và context
+      text: Gồm `chatResponse()` + `context()`, một `Map` dùng chung giữa các advisor trong suốt một request.
+  diagram:
+    title: Metadata đi theo câu trả lời từ Groq về
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: advisors
+        label: Advisors
+        emoji: 🛡️
+        color: warn
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: client
+        label: prompt().user(p).call()
+        note: Như mọi lần.
+      - from: controller
+        to: client
+        label: .chatResponse()
+        note: Lần này xin **toàn bộ** `ChatResponse` thay vì chỉ `content()`.
+      - from: client
+        to: advisors
+        label: context.put("advisor_start_time_ms")
+        note: '`ExecutionTimeLoggingAdvisor.before()` ghi thời điểm bắt đầu vào **context** của request: `request.context().put(START_TIME_KEY, startTime)`.'
+      - from: advisors
+        to: model
+        label: Prompt
+        note: ''
+      - from: model
+        to: groq
+        label: HTTP POST
+        note: ''
+      - from: groq
+        to: model
+        label: choices + usage + model
+        kind: return
+        note: 'JSON của Groq có sẵn trường `usage: {prompt_tokens, completion_tokens, total_tokens}` và `finish_reason`.'
+      - from: model
+        to: advisors
+        label: ChatResponse (có metadata)
+        kind: return
+        note: ChatModel chép các con số đó vào `ChatResponseMetadata` và `Usage`.
+      - from: advisors
+        to: client
+        label: 'after(): đọc context'
+        kind: return
+        note: Advisor lấy lại `advisor_start_time_ms` từ context để tính thời gian xử lý.
+      - from: client
+        to: controller
+        label: ChatResponse
+        kind: return
+        note: Controller tự lấy ra `answer`, `finishReason` và số token để trả về.
+  code:
+    - file: controller/ResponseMappingController.java (/metadata)
+      code: |-
+        ChatResponse chatResponse = this.chatClient.prompt()
+                .user(prompt)
+                .call()
+                .chatResponse();
+
+        String answer = chatResponse.getResult().getOutput().getText();
+        var usage = chatResponse.getMetadata().getUsage();
+
+        return Map.of(
+                "answer", answer,
+                "finishReason", chatResponse.getResult().getMetadata().getFinishReason(),
+                "promptTokens", usage.getPromptTokens(),
+                "completionTokens", usage.getCompletionTokens(),
+                "totalTokens", usage.getTotalTokens()
+        );
+      notes:
+        - lines:
+            - 4
+            - 4
+          text: '`.chatResponse()` thay cho `.content()`.'
+        - lines:
+            - 6
+            - 6
+          text: '`getResult()` là câu trả lời chính, `getOutput()` là `AssistantMessage`, `getText()` là phần chữ.'
+        - lines:
+            - 7
+            - 7
+          text: Thông tin token nằm trong **metadata của cả response**.
+        - lines:
+            - 11
+            - 11
+          text: Lý do dừng nằm trong **metadata của từng generation**.
+    - file: controller/ResponseMappingController.java (/client-response)
+      code: |-
+        ChatClientResponse clientResponse = this.chatClient.prompt()
+                .user(prompt)
+                .call()
+                .chatClientResponse();
+
+        ChatResponse chatResponse = clientResponse.chatResponse();
+        Map<String, Object> context = clientResponse.context();
+
+        return Map.of(
+                "content", chatResponse.getResult().getOutput().getText(),
+                "contextKeys", context.keySet()
+        );
+      notes:
+        - lines:
+            - 4
+            - 4
+          text: Xin cả "sổ giao ca" của request.
+        - lines:
+            - 7
+            - 7
+          text: '`context`: Map mà các advisor đọc và ghi trong lúc xử lý request.'
+        - lines:
+            - 11
+            - 11
+          text: Chỉ trả về **tên các khóa** để bạn xem advisor đã ghi gì.
+  demos:
+    - type: json
+      id: meta
+      title: Xem hóa đơn token
+      path: /api/spring-ai/response/metadata
+      view: tokens
+      description: Thử một câu hỏi ngắn rồi một câu yêu cầu viết dài. Phần **completion** sẽ tăng mạnh.
+      params:
+        - name: prompt
+          label: Prompt
+          type: textarea
+          default: Tell me a short fun fact about space
+      presets:
+        - label: ✏️ Ngắn
+          values:
+            prompt: Say hi in one word
+        - label: 📚 Dài
+          values:
+            prompt: Write a 300-word story about a robot learning Java
+      historyKey: prompt
+    - type: json
+      id: ctx
+      title: Nhìn vào context của request
+      path: /api/spring-ai/response/client-response
+      description: Hãy xem ô **Khóa trong context**. Nếu có `advisor_start_time_ms`, đó chính là giá trị mà `ExecutionTimeLoggingAdvisor` đã ghi vào ở bước `before()`.
+      params:
+        - name: prompt
+          label: Prompt
+          type: textarea
+          default: Summarize the history of Java in 3 bullet points
+  pitfalls:
+    - Thấy category `TRUNCATED` thì câu trả lời đã bị cắt. Đừng parse nó như dữ liệu hoàn chỉnh.
+    - Với streaming, mỗi chunk được phân loại theo nội dung của chính chunk đó, nên category của chunk cuối **không nhất thiết** là category của cả câu trả lời.
+    - Prompt tokens **tăng dần** khi có lịch sử chat (Chương 4), vì toàn bộ lịch sử được gửi lại mỗi lần.
+  takeaways:
+    - '`content()` → chữ; `chatResponse()` → chữ + metadata; `chatClientResponse()` → thêm context.'
+    - Theo dõi token = theo dõi chi phí.
+  quiz:
+    - q: '`getFinishReasonCategory()` trả về `TRUNCATED`. Điều đó nghĩa là gì?'
+      options:
+        - Model trả lời hoàn hảo
+        - Câu trả lời bị cắt vì chạm giới hạn độ dài/token
+        - Model muốn gọi tool
+        - Bộ lọc an toàn đã chặn
+      answer: 1
+      explain: Cần tăng giới hạn token, hoặc yêu cầu model trả lời ngắn gọn hơn. Bộ lọc an toàn chặn thì là `FILTERED`.
+    - q: Muốn biết lần gọi tốn bao nhiêu token, bạn dùng method nào thay cho `.content()`?
+      options:
+        - '`.entity()`'
+        - '`.chatResponse()`'
+        - '`.stream()`'
+        - '`.prompt()`'
+      answer: 1
+      explain: '`chatResponse().getMetadata().getUsage()`.'
+exercise:
+  level: 3
+  title: Đồng hồ đo token
+  scenario: 'Sếp hỏi: *"Mỗi câu hỏi tốn bao nhiêu token, và có câu nào bị cắt ngang không?"*. Hãy làm API trả về cả câu trả lời lẫn "hóa đơn".'
+  requirements:
+    - '`GET /api/meter?q=...&maxTokens=...` trả về `answer`, `promptTokens`, `completionTokens`, `totalTokens`.'
+    - Trả thêm `finishReason` (tên gốc của nhà cung cấp) và `finishReasonCategory` (enum `FinishReasonCategory`).
+    - Tham số `maxTokens` giới hạn độ dài câu trả lời. Thử `maxTokens=20` với một câu hỏi dài để thấy `TRUNCATED`.
+  hints:
+    - Dùng `.call().chatResponse()` thay cho `.content()`.
+    - 'Token: `chatResponse.getMetadata().getUsage()`. Lý do dừng: `chatResponse.getResult().getMetadata().getFinishReasonCategory()`.'
+    - 'Giới hạn độ dài theo request: `.options(OpenAiChatOptions.builder().maxTokens(maxTokens))`. Với model suy luận, phần "suy nghĩ" cũng tính vào giới hạn này.'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/meter?q=Viet%20bai%20300%20tu%20ve%20Java&maxTokens=20"`'
+    expect: '`finishReasonCategory` là `TRUNCATED`, câu trả lời bị cụt hoặc rỗng. Bỏ `maxTokens` đi thì thành `COMPLETED`.'
+  solution:
+    - file: MeterController.java
+      code: |-
+        @RestController
+        class MeterController {
+
+            private final ChatClient chatClient;
+
+            MeterController(ChatClient chatClient) {
+                this.chatClient = chatClient;
+            }
+
+            @GetMapping("/api/meter")
+            Map<String, Object> meter(@RequestParam String q, @RequestParam(required = false) Integer maxTokens) {
+                var spec = chatClient.prompt().user(q);
+                if (maxTokens != null) {
+                    spec = spec.options(OpenAiChatOptions.builder().maxTokens(maxTokens));
+                }
+                ChatResponse response = spec.call().chatResponse();
+
+                Usage usage = response.getMetadata().getUsage();
+                ChatGenerationMetadata meta = response.getResult().getMetadata();
+                String text = response.getResult().getOutput().getText();
+
+                return Map.of(
+                        "answer", text == null ? "" : text,
+                        "promptTokens", usage.getPromptTokens(),
+                        "completionTokens", usage.getCompletionTokens(),
+                        "totalTokens", usage.getTotalTokens(),
+                        "finishReason", String.valueOf(meta.getFinishReason()),
+                        "finishReasonCategory", meta.getFinishReasonCategory());
+            }
+        }

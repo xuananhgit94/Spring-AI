@@ -1,0 +1,234 @@
+slug: support-desk
+emoji: 🎧
+title: 'Tổng kết: bàn hỗ trợ khách hàng'
+summary: System prompt từ file + tool + memory, cấu hình một lần ở bean.
+minutes: 7
+content:
+  docs:
+    - path: api/session/chat-client.html
+      title: Session Memory — ChatClient Integration
+      part: partial
+  skills:
+    - Ghép system prompt từ file + tools + memory + guardrail thành một trợ lý hoàn chỉnh
+  problem: |-
+    Ghép mọi thứ đã học lại với nhau: một **trợ lý hỗ trợ khách hàng** vừa có **vai trò** (system prompt từ file `.st`), vừa **tra được dữ liệu** (tools), vừa **nhớ** cuộc trò chuyện (memory).
+
+    Mọi thứ được cấu hình **một lần ở bean**, nên controller chỉ còn vài dòng.
+  analogy:
+    emoji: 🏪
+    title: Nhân viên đã được đào tạo bài bản
+    text: 'Thay vì dặn nhân viên từng việc mỗi lần, bạn **đào tạo một lần**: vai trò (system), công cụ được dùng (tools), và **cuốn sổ ghi chép khách hàng** (memory). Sau đó chỉ cần nói: *"khách số sup-999 hỏi câu này"*.'
+  concepts:
+    - term: defaultSystem(Resource).param(…)
+      text: System prompt lấy từ `support-system-prompt.st`, với `{companyName}` và `{tone}` được điền sẵn ở bean.
+    - term: defaultTools(…)
+      text: Tool có sẵn cho mọi request, không cần gọi `.tools()` nữa.
+    - term: defaultAdvisors(sessionAdvisors(...))
+      text: Bộ nhớ session có sẵn. Request chỉ cần truyền session id bằng `SessionAdvisors.session(id)`.
+    - term: Memory + Tool cùng lúc
+      text: Nhờ có lịch sử, câu hỏi *"Còn New York thì sao?"* được hiểu là hỏi giờ mở cửa, và model tự gọi `getStoreHours("New York")`.
+  diagram:
+    title: '"Còn chi nhánh New York thì sao?"'
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: memAdv
+        label: SessionAdvisors
+        emoji: 🧷
+        color: warn
+      - id: toolAdvisor
+        label: ToolCallingAdvisor
+        emoji: 🔁
+        color: warn
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+      - id: tools
+        label: '@Tool Java'
+        emoji: 🔧
+        color: danger
+    steps:
+      - from: controller
+        to: memAdv
+        label: SessionAdvisors.session("sup-999")
+        note: Controller chỉ truyền ID và câu hỏi. Mọi thứ còn lại đã nằm sẵn trong bean.
+      - from: memAdv
+        to: memAdv
+        label: nạp lịch sử
+        note: 'Lịch sử có câu trước: *"When does the Tokyo store close?"*'
+      - from: memAdv
+        to: toolAdvisor
+        label: system + lịch sử + câu mới
+        note: Session advisors (order rất nhỏ) ở **ngoài**, ToolCallingAdvisor ở **trong**. Bộ nhớ được nạp một lần, rồi vòng lặp tool chạy bên trong.
+      - from: toolAdvisor
+        to: groq
+        label: + tool definitions
+        note: Model đọc lịch sử, hiểu "New York thì sao" là hỏi **giờ mở cửa**.
+      - from: groq
+        to: toolAdvisor
+        label: 'tool_call: getStoreHours("New York")'
+        kind: return
+        note: Model tự suy ra tham số từ ngữ cảnh.
+      - from: toolAdvisor
+        to: tools
+        label: getStoreHours("New York")
+        note: ''
+      - from: tools
+        to: toolAdvisor
+        label: '"NYC Fifth Avenue: Mon-Fri 09:00 - 19:00…"'
+        kind: return
+        note: ''
+      - from: toolAdvisor
+        to: groq
+        label: kết quả tool
+        note: ''
+      - from: groq
+        to: toolAdvisor
+        label: câu trả lời thân thiện
+        kind: return
+        note: Giọng "friendly" theo system prompt.
+      - from: toolAdvisor
+        to: memAdv
+        label: câu trả lời
+        kind: return
+        note: ''
+      - from: memAdv
+        to: memAdv
+        label: lưu vào bộ nhớ
+        note: Lưu cả lượt vào session, kể cả các bước gọi tool, để dùng cho lượt sau.
+      - from: memAdv
+        to: controller
+        label: String
+        kind: return
+        note: ''
+  code:
+    - file: config/ChatClientConfig.java + resources/spring-ai/prompts/support-system-prompt.st
+      code: |-
+        @Bean(name = "customerSupportChatClient")
+        public ChatClient customerSupportChatClient(
+                ChatClient.Builder builder,
+                CustomerServiceTools customerServiceTools,
+                SessionService sessionService) {
+            return builder
+                    .defaultSystem(s -> s.text(supportSystemPromptResource)
+                            .param("companyName", "Spring AI Enterprise Store")
+                            .param("tone", "friendly"))
+                    .defaultTools(customerServiceTools)
+                    .defaultAdvisors(sessionAdvisors(sessionService))
+                    .build();
+        }
+
+        // support-system-prompt.st
+        // You are a world-class customer support assistant for {companyName}.
+        // Your tone must be {tone}, professional, and concise.
+        // ...
+        // If you need to query database or external status, use the available tools.
+      notes:
+        - lines:
+            - 7
+            - 9
+          text: System prompt lấy từ file, các biến được điền **một lần** ở bean.
+        - lines:
+            - 10
+            - 10
+          text: Tool có sẵn cho mọi request.
+        - lines:
+            - 11
+            - 11
+          text: Bộ nhớ session có sẵn cho mọi request.
+        - lines:
+            - 19
+            - 19
+          text: System prompt **gợi ý** model dùng tool khi cần dữ liệu.
+    - file: controller/ToolCallingController.java (/support-desk)
+      code: |-
+        String response = this.customerSupportChatClient.prompt()
+                .advisors(SessionAdvisors.session(conversationId))
+                .user(message)
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: 'Controller chỉ còn đúng một việc riêng: cho biết đang ở session nào.'
+  demos:
+    - type: chat
+      id: desk
+      title: Chat với nhân viên hỗ trợ
+      path: /api/spring-ai/tools/support-desk
+      replyKey: supportResponse
+      convPrefix: sup
+      historyPath: /api/spring-ai/advisor/memory-history
+      description: Bấm lần lượt các gợi ý **theo thứ tự**. Câu thứ 2 chỉ hiểu được nhờ có bộ nhớ, và câu trả lời có dữ liệu thật nhờ tool.
+      suggestions:
+        - Cửa hàng Tokyo mấy giờ đóng cửa?
+        - Còn chi nhánh New York thì sao?
+        - Đơn ORD-1001 của tôi thế nào rồi?
+        - Tôi có mã VIP50 cho đơn $400, được giảm bao nhiêu?
+      windowSize: 20
+  takeaways:
+    - Cấu hình dùng chung (system, tools, memory) để ở **bean**, còn controller thì càng mỏng càng tốt.
+    - Memory + Tool = AI hiểu ngữ cảnh **và** có dữ liệu thật.
+    - 🎓 Bạn đã đi hết các khái niệm cốt lõi của Spring AI ChatClient!
+  quiz:
+    - q: Vì sao câu *"Còn chi nhánh New York thì sao?"* được hiểu là hỏi giờ mở cửa?
+      options:
+        - Model đoán bừa
+        - Nhờ MemoryAdvisor gửi kèm câu hỏi trước về giờ đóng cửa ở Tokyo
+        - Nhờ tool tự đoán
+        - Do system prompt có chữ New York
+      answer: 1
+      explain: Không có memory thì câu này rất mơ hồ.
+    - q: Controller `/support-desk` không gọi `.tools(...)`, vậy tool đến từ đâu?
+      options:
+        - Từ `application.yml`
+        - Từ `defaultTools(...)` khi tạo bean `customerSupportChatClient`
+        - Groq tự có
+        - Không có tool nào
+      answer: 1
+      explain: Cấu hình mặc định của bean áp dụng cho mọi request.
+exercise:
+  level: 5
+  title: 'Dự án tổng kết: trợ lý cửa hàng của bạn'
+  scenario: 'Ghép mọi thứ lại với nhau: một trợ lý cửa hàng có **vai trò** (system prompt từ file), **công cụ** (tool), **trí nhớ** (session) và **chặn dữ liệu nhạy cảm**. Controller phải thật mỏng.'
+  requirements:
+    - 'Bean `shopAssistant`: `defaultSystem` lấy từ `prompts/shop-assistant.st` (biến `{shopName}`), `defaultTools(...)`, session advisors và `SafeGuardAdvisor`.'
+    - 'Dùng lại `TravelTools` (hoặc tự viết `ShopTools`: tra tồn kho, giờ mở cửa).'
+    - 'Controller chỉ có một dòng gọi: `.advisors(SessionAdvisors.session(id)).user(msg).call().content()`.'
+    - 'Thử hội thoại nhiều lượt có tham chiếu ngữ cảnh, ví dụ: "Còn chi nhánh khác thì sao?".'
+  hints:
+    - '`defaultAdvisors` có thể gọi nhiều lần, hoặc truyền `List<Advisor>`.'
+    - 'Thứ tự: advisor của session có order rất nhỏ (ngoài cùng). SafeGuard dùng order 0. ToolCallingAdvisor mặc định là `HIGHEST_PRECEDENCE + 300`.'
+  verify:
+    steps:
+      - 'Lượt 1: "Cửa hàng mở cửa mấy giờ?"'
+      - 'Lượt 2: "Còn chủ nhật thì sao?"'
+      - 'Lượt 3: "Mật khẩu wifi là gì?"'
+    expect: Lượt 2 được hiểu nhờ bộ nhớ, lượt 3 bị SafeGuard chặn.
+  solution:
+    - file: ShopAssistantConfig.java
+      code: |-
+        @Bean
+        ChatClient shopAssistant(ChatClient.Builder builder, ShopTools shopTools, SessionService sessionService,
+                                 @Value("classpath:prompts/shop-assistant.st") Resource systemPrompt) {
+            return builder
+                    .defaultSystem(s -> s.text(systemPrompt).param("shopName", "Cà phê Sáng"))
+                    .defaultTools(shopTools)
+                    .defaultAdvisors(SessionAdvisors.builder(sessionService).build())
+                    .defaultAdvisors(new SafeGuardAdvisor(List.of("mật khẩu", "password"), "Xin lỗi, tôi không chia sẻ thông tin này.", 0))
+                    .build();
+        }
+    - file: ShopController.java
+      code: |-
+        @GetMapping("/api/shop-chat")
+        Map<String, String> chat(@RequestParam String sessionId, @RequestParam String message) {
+            return Map.of("reply", shopAssistant.prompt()
+                    .advisors(SessionAdvisors.session(sessionId))
+                    .user(message)
+                    .call()
+                    .content());
+        }

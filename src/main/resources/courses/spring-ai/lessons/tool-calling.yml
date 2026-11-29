@@ -1,0 +1,289 @@
+slug: tool-calling
+emoji: 🔧
+title: AI gọi method Java của bạn như thế nào?
+summary: 'Vòng lặp: model xin gọi tool → Spring chạy method → model trả lời.'
+minutes: 10
+content:
+  docs:
+    - path: api/tools.html
+      title: Tool Calling
+      part: partial
+    - path: api/chatclient.html#_tool_calling
+      title: Chat Client API — Tool Calling
+      part: full
+  skills:
+    - Cho model gọi method Java của bạn (@Tool) để lấy dữ liệu thật
+  problem: |-
+    LLM **không biết** dữ liệu riêng của bạn: đơn hàng ORD-1001 giao chưa, chi nhánh Hà Nội mở mấy giờ, mã giảm giá còn hiệu lực không... Nó cũng hay **tính toán sai**.
+
+    **Tool calling** cho phép model **yêu cầu** ứng dụng chạy một method Java, rồi dùng kết quả đó để trả lời. Lưu ý quan trọng: **model không bao giờ tự chạy code**. Nó chỉ *xin*, còn ứng dụng của bạn mới là bên *làm*.
+  analogy:
+    emoji: 🧑‍💼
+    title: Giám đốc trong phòng kín và nhân viên chạy việc
+    text: |-
+      Giám đốc (**LLM**) rất giỏi nhưng ngồi trong **phòng kín**, không có máy tính. Ngoài cửa có **nhân viên** (`ToolCallingAdvisor`) và một **danh sách việc có thể nhờ** (các method `@Tool`, kèm mô tả).
+
+      Khách hỏi về đơn hàng. Giám đốc viết giấy: *"tra giúp đơn ORD-1001"*. Nhân viên **chạy đi tra** (gọi method Java), mang kết quả vào. Giám đốc đọc rồi **trả lời khách** bằng lời của mình.
+  concepts:
+    - term: '@Tool(description = …)'
+      text: 'Đánh dấu một method là tool. **Mô tả rất quan trọng**: model đọc mô tả để quyết định *có nên gọi* tool này hay không.'
+    - term: '@ToolParam'
+      text: Mô tả từng tham số, ví dụ `"The unique order tracking ID, e.g. ORD-1001"`. Spring sinh **JSON Schema** cho tham số từ đây.
+    - term: Tool definition
+      text: 'Mỗi request gửi kèm danh sách tool: tên + mô tả + schema tham số. Model **chỉ thấy** những thông tin này, không thấy code.'
+    - term: Tool call
+      text: 'Thay vì trả lời, model trả về: *"hãy gọi `checkOrderStatus` với `{orderId: ''ORD-1001''}`"*. Lúc đó finish reason category là `TOOL_CALL`.'
+    - term: ToolCallingAdvisor
+      text: ChatClient **luôn tự đăng ký** advisor này (trừ khi bạn tắt), kể cả khi request không khai báo tool, để xử lý cả tool do advisor khác thêm vào lúc chạy. Nó **chạy method**, gửi kết quả lại cho model, và **lặp lại** cho tới khi model trả lời bằng chữ (một recursive advisor).
+    - term: Vị trí trong chuỗi
+      text: Mặc định là `Ordered.HIGHEST_PRECEDENCE + 300`, đổi bằng `spring.ai.chat.client.tool-calling.advisor-order`. Advisor có order **nhỏ hơn** chạy ngoài vòng lặp (một lần mỗi request), **lớn hơn** thì chạy trong vòng (mỗi lần gọi model). Project đặt `300`.
+    - term: Tool mặc định và tool context
+      text: '`defaultTools(...)` nhận lẫn lộn `ToolCallback`, `ToolCallbackProvider` hoặc object có method `@Tool`. `defaultToolContext(map)` / `toolContext(map)` truyền dữ liệu phụ (ví dụ userId) cho tool mà model không thấy.'
+  figures:
+    - src: spring-ai-tool-calling-advisor-flow.png
+      docs: api/tools.html
+      caption: 'Vòng lặp tool calling: nếu completion là "Tool Call" thì ToolCallingManager chạy tool, gộp kết quả vào hội thoại và gửi lại cho LLM. Chỉ khi không còn tool call thì mới có câu trả lời cuối.'
+  diagram:
+    title: GET /tools/order-status?orderId=ORD-1001
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: toolAdvisor
+        label: ToolCallingAdvisor
+        emoji: 🔁
+        color: warn
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+      - id: tools
+        label: '@Tool Java'
+        emoji: 🔧
+        color: danger
+    steps:
+      - from: controller
+        to: toolAdvisor
+        label: .tools(customerServiceTools).user(…)
+        note: Controller đưa câu hỏi *"What is the delivery status for order ORD-1001?"* kèm **bộ tool**.
+      - from: toolAdvisor
+        to: groq
+        label: câu hỏi + 3 tool definition
+        note: 'Gửi lần 1: câu hỏi + mô tả của `checkOrderStatus`, `calculateDiscount`, `getStoreHours`. Groq **không thấy code Java**, chỉ thấy tên, mô tả và schema.'
+      - from: groq
+        to: toolAdvisor
+        label: 'tool_call: checkOrderStatus("ORD-1001")'
+        kind: return
+        note: Model **không trả lời** mà trả về yêu cầu gọi tool. `finishReason = TOOL_CALLS`.
+      - from: toolAdvisor
+        to: tools
+        label: checkOrderStatus("ORD-1001")
+        note: 'Spring AI tìm method tương ứng, parse tham số từ JSON, rồi **gọi method Java thật**. Console in ra: `Executing Tool: checkOrderStatus for orderId: ORD-1001`.'
+      - from: tools
+        to: toolAdvisor
+        label: OrderStatusResponse{DELIVERED,…}
+        kind: return
+        note: Kết quả (một record) được chuyển thành JSON.
+      - from: toolAdvisor
+        to: groq
+        label: lịch sử + TOOL result
+        note: 'Gửi lần 2: câu hỏi gốc + yêu cầu gọi tool của model + **kết quả tool**.'
+      - from: groq
+        to: toolAdvisor
+        label: '"Đơn ORD-1001 đã giao ngày…"'
+        kind: return
+        note: Giờ model đã có dữ liệu thật nên viết câu trả lời bằng chữ. `finishReason = STOP`, vòng lặp kết thúc.
+      - from: toolAdvisor
+        to: controller
+        label: String
+        kind: return
+        note: Controller chỉ thấy câu trả lời cuối cùng. **Hai lần gọi model** đã diễn ra mà nó không cần biết.
+  code:
+    - file: tools/CustomerServiceTools.java (rút gọn)
+      code: |-
+        @Component
+        public class CustomerServiceTools {
+
+            @Tool(description = "Check real-time shipping and fulfillment status for a customer order")
+            public OrderStatusResponse checkOrderStatus(
+                    @ToolParam(description = "The unique order tracking ID, e.g. ORD-1001") String orderId) {
+                log.info("Executing Tool: checkOrderStatus for orderId: {}", orderId);
+                if ("ORD-1001".equalsIgnoreCase(orderId)) {
+                    return new OrderStatusResponse(orderId, "DELIVERED", "2026-09-08", "FedEx Express", 149.99);
+                } else if ("ORD-2002".equalsIgnoreCase(orderId)) {
+                    return new OrderStatusResponse(orderId, "IN_TRANSIT", "2026-09-12", "DHL Global", 450.00);
+                }
+                return new OrderStatusResponse(orderId, "PROCESSING", "2026-09-15", "Standard Post", 79.50);
+            }
+
+            @Tool(description = "Calculate dynamic discount for promotion coupon and customer order value")
+            public String calculateDiscount(@ToolParam(description = "Coupon code, e.g. PROMO20, VIP50") String couponCode,
+                                            @ToolParam(description = "Total purchase amount in USD") double totalAmount) { ... }
+
+            @Tool(description = "Get store operating hours for customer service branches in specific cities")
+            public String getStoreHours(@ToolParam(description = "City name, e.g. Hanoi, Tokyo, New York") String city) { ... }
+        }
+      notes:
+        - lines:
+            - 4
+            - 4
+          text: Mô tả này **chính là thứ model đọc** để quyết định có gọi tool hay không. Viết rõ ràng như viết tài liệu cho người khác đọc.
+        - lines:
+            - 6
+            - 6
+          text: Mô tả tham số giúp model điền đúng định dạng, ví dụ `ORD-1001`.
+        - lines:
+            - 8
+            - 13
+          text: Dữ liệu ở đây là **giả lập** (hard-code). Trong dự án thật, chỗ này sẽ gọi database hay API vận chuyển.
+        - lines:
+            - 16
+            - 18
+          text: Tool có nhiều tham số. Model phải tự trích `couponCode` và `totalAmount` từ câu hỏi.
+    - file: controller/ToolCallingController.java (/order-status)
+      code: |-
+        String response = this.defaultChatClient.prompt()
+                .tools(this.customerServiceTools)
+                .user(inquiry)
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: Chỉ cần đưa object chứa các method `@Tool`. Spring AI tự quét, tự sinh tool definition, và tự gắn `ToolCallingAdvisor`.
+  demos:
+    - type: json
+      id: order
+      title: Tra cứu đơn hàng
+      path: /api/spring-ai/tools/order-status
+      description: Thử `ORD-1001`, `ORD-2002` và một mã bất kỳ. Ba mã cho ba trạng thái khác nhau. Ô "Câu hỏi" để trống thì server tự tạo câu hỏi.
+      params:
+        - name: orderId
+          label: Mã đơn
+          default: ORD-1001
+        - name: inquiry
+          label: Câu hỏi (tùy chọn)
+          default: ''
+          wide: true
+      presets:
+        - label: 📦 ORD-2002
+          values:
+            orderId: ORD-2002
+            inquiry: ''
+        - label: 🇻🇳 Hỏi tiếng Việt
+          values:
+            orderId: ORD-1001
+            inquiry: Đơn ORD-1001 của tôi giao chưa, hãng nào giao và tổng tiền bao nhiêu?
+        - label: 🙅 Không cần tool
+          values:
+            inquiry: What is the capital of France?
+      after: '👀 Mở **console IntelliJ** và tìm `Executing Tool: …`. Dòng đó là bằng chứng method Java đã thực sự chạy. Với mẫu "Không cần tool", sẽ không có dòng nào: model tự quyết định là không cần gọi.'
+    - type: json
+      id: multi
+      title: Nhiều tool trong một câu hỏi
+      path: /api/spring-ai/tools/multi-tools
+      description: 'Câu hỏi đòi **2 việc** cùng lúc: tính giảm giá và tra giờ mở cửa. Model có thể yêu cầu gọi 2 tool.'
+      params:
+        - name: coupon
+          label: Mã giảm giá
+          default: PROMO20
+        - name: amount
+          label: Giá trị đơn (USD)
+          type: number
+          default: 250
+        - name: city
+          label: Thành phố
+          default: Hanoi
+      presets:
+        - label: 👑 VIP50 / Tokyo
+          values:
+            coupon: VIP50
+            amount: 400
+            city: Tokyo
+        - label: ❌ Mã sai / New York
+          values:
+            coupon: FREE100
+            amount: 99
+            city: New York
+  pitfalls:
+    - Mô tả tool mơ hồ thì model **không gọi**, hoặc **gọi nhầm** tool.
+    - 'Mỗi vòng tool là **thêm một lần gọi model**: chậm hơn và tốn token hơn.'
+    - Tool có tác dụng phụ (trừ tiền, xóa dữ liệu) mà để model tự gọi là rủi ro. Xem bài tiếp theo.
+  takeaways:
+    - Model chỉ **xin** gọi tool. Ứng dụng của bạn mới **chạy** method.
+    - Mô tả `@Tool` / `@ToolParam` là "giao diện" duy nhất model nhìn thấy.
+    - '`ToolCallingAdvisor` lặp: gọi model → chạy tool → gọi lại model, cho tới khi có câu trả lời bằng chữ.'
+  quiz:
+    - q: Ai thực sự **chạy** method `checkOrderStatus`?
+      options:
+        - Model trên server Groq
+        - Ứng dụng Spring của bạn (thông qua `ToolCallingAdvisor`)
+        - Trình duyệt
+        - Không ai, model tự bịa kết quả
+      answer: 1
+      explain: Groq chỉ trả về yêu cầu gọi tool. Code chạy trong JVM của bạn.
+    - q: Model dựa vào đâu để quyết định gọi tool nào?
+      options:
+        - Tên biến trong code
+        - '`description` của `@Tool` và `@ToolParam`'
+        - Thứ tự method trong class
+        - Ngẫu nhiên
+      answer: 1
+      explain: Model chỉ thấy tên, mô tả và schema tham số.
+    - q: Với một câu hỏi cần 1 tool, có bao nhiêu lần gọi tới Groq?
+      options:
+        - '1'
+        - Ít nhất 2
+        - '0'
+        - Đúng 3
+      answer: 1
+      explain: Lần 1 nhận yêu cầu gọi tool, lần 2 gửi kết quả tool để nhận câu trả lời.
+exercise:
+  level: 5
+  title: 'Trợ lý du lịch: thời tiết và tỷ giá'
+  scenario: 'Khách hỏi: *"Mai đi Đà Nẵng có mưa không? Mang 200 USD thì đổi được bao nhiêu VND?"*. Model không biết dữ liệu thật, nên hãy cho nó **2 tool** để tự tra.'
+  requirements:
+    - Class `TravelTools` (`@Component`) với `@Tool getWeather(city)` và `@Tool convertCurrency(amount, from, to)`. Dữ liệu tự giả lập là được.
+    - 'Mô tả `@Tool` và `@ToolParam` phải rõ ràng: đó là thứ duy nhất model nhìn thấy.'
+    - '`GET /api/travel?q=...` dùng `.tools(travelTools)`. Mỗi tool in log khi được gọi.'
+    - 'Thử một câu không liên quan (ví dụ "Thủ đô Pháp?") và kiểm tra log: tool có bị gọi không?'
+  hints:
+    - '`@Tool(description = "Get tomorrow weather forecast for a Vietnamese city")`'
+    - Tool có thể trả về record. Spring AI tự chuyển nó thành JSON để gửi cho model.
+    - Một câu hỏi có thể khiến model gọi **cả hai** tool trước khi trả lời.
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/travel?q=Mai%20di%20Da%20Nang%20co%20mua%20khong%3F%20200%20USD%20doi%20duoc%20bao%20nhieu%20VND%3F"`'
+    expect: Câu trả lời dùng đúng số liệu giả lập của bạn. Console có 2 dòng log, mỗi tool một dòng.
+  solution:
+    - file: TravelTools.java
+      code: |-
+        record Weather(String city, String forecast, int maxTemp) {}
+
+        @Component
+        class TravelTools {
+
+            private static final Logger log = LoggerFactory.getLogger(TravelTools.class);
+
+            @Tool(description = "Get tomorrow weather forecast for a Vietnamese city")
+            Weather getWeather(@ToolParam(description = "City name, e.g. Da Nang, Ha Noi") String city) {
+                log.info("TOOL getWeather({})", city);
+                return new Weather(city, city.toLowerCase().contains("nang") ? "Mưa rào buổi chiều" : "Nắng nhẹ", 31);
+            }
+
+            @Tool(description = "Convert an amount of money between currencies using today's rate")
+            double convertCurrency(@ToolParam(description = "Amount to convert") double amount,
+                                   @ToolParam(description = "Source currency code, e.g. USD") String from,
+                                   @ToolParam(description = "Target currency code, e.g. VND") String to) {
+                log.info("TOOL convertCurrency({} {} -> {})", amount, from, to);
+                return "USD".equalsIgnoreCase(from) && "VND".equalsIgnoreCase(to) ? amount * 25_400 : amount;
+            }
+        }
+    - file: TravelController.java
+      code: |-
+        @GetMapping("/api/travel")
+        Map<String, String> travel(@RequestParam String q) {
+            return Map.of("answer", chatClient.prompt().tools(travelTools).user(q).call().content());
+        }

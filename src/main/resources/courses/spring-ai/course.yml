@@ -1,0 +1,236 @@
+# Course metadata. Lesson order = order in chapters[].lessons.
+slug: spring-ai
+title: Spring AI
+emoji: 🌱
+tagline: Lộ trình trở thành AI engineer với Spring AI, bám sát tài liệu chính thức 2.1.0
+description: Đi theo đúng mục lục tài liệu Spring AI 2.1.0, chọn lọc những gì một AI engineer thật sự cần. Mỗi bài mở khóa kỹ năng cụ thể, có một bài tập thực chiến và câu hỏi kiểm tra độ hiểu.
+docsUrl: https://docs.spring.io/spring-ai/reference/index.html
+position: 1
+settings:
+  demoHint: Cần Spring Boot (repo `Spring-AI`) đang chạy ở cổng 8080 và đã đặt `GROQ_API_KEY`.
+  exerciseHint: Bạn làm trong project riêng `my-ai-app`, tạo từ bài tập đầu tiên. Đánh dấu từng yêu cầu khi làm xong, cố gắng tự làm trước khi mở gợi ý.
+  health:
+    path: /api/spring-ai/advisor/memory-history
+    params:
+      conversationId: health-check
+    expectArray: messages
+    up: Spring Boot đang chạy, phần Chạy thử sẽ gọi AI thật.
+    down: Chưa kết nối được tới Spring Boot. Đặt `GROQ_API_KEY` rồi chạy `LearningHubApplication` trong repo `Spring-AI` (cổng 8080). Giao diện cần được mở bằng `npm run dev` để chuyển tiếp `/api` sang backend.
+  # Docs coverage map, in the order of the official nav (spring-ai-docs/.../nav.adoc, v2.1.0).
+  # status: done | partial | planned | skip   — priority for an AI engineer: core | later | skip
+  docsBase: https://docs.spring.io/spring-ai/reference/
+  docsMap:
+    - { path: index.html, title: Overview, level: 0, priority: core, status: done, lessons: [why-spring-ai] }
+    - { path: concepts.html, title: AI Concepts, level: 1, priority: core, status: done, lessons: [ai-concepts, bring-your-data] }
+    - { path: getting-started.html, title: Getting Started, level: 0, priority: core, status: done, lessons: [why-spring-ai, big-picture], note: "Phần Snapshots repository bỏ qua (chỉ cho bản -SNAPSHOT). Trang chưa cập nhật phiên bản cho 2.1.0." }
+    - { path: api/chatclient.html, title: Chat Client API, level: 0, priority: core, status: done, lessons: [big-picture, first-call, client-config, templates, system-persona, mutate-multimodel, chat-response, entity, response-entity, streaming, stream-entity, memory, tool-calling, tool-control] }
+    - { path: api/advisors.html, title: Advisors, level: 1, priority: core, status: partial, lessons: [advisors, safeguard], note: "Còn thiếu: advisor cho streaming (adviseStream, ChatClientMessageAggregator), mẹo tách advisor, VectorStoreChatMemoryAdvisor." }
+    - { path: api/advisors-recursive.html, title: Recursive Advisors, level: 2, priority: core, status: done, lessons: [recursive-advisors] }
+    - { path: api/prompt.html, title: Prompts, level: 0, priority: core, status: partial, lessons: [templates], note: "Chưa học riêng trang Prompts (Prompt, Message, PromptTemplate API)." }
+    - { path: api/usage-handling.html, title: Chat Response Metadata, level: 0, priority: core, status: partial, lessons: [chat-response] }
+    - { path: api/structured-output.html, title: Structured Output, level: 0, priority: core, status: partial, lessons: [entity, stream-entity], note: "Cần học sâu 3 trang con: Schema Validation, Provider-Native, Output Converters." }
+    - { path: api/multimodality.html, title: Multimodality, level: 0, priority: core, status: planned }
+    - { path: api/index.html, title: Models, level: 0, priority: later, status: planned }
+    - { path: api/chatmodel.html, title: Chat Models, level: 1, priority: core, status: planned, note: "Học ChatModel API (tầng dưới ChatClient). 17 trang từng nhà cung cấp: chỉ dùng OpenAI/Groq/Docker Model Runner làm đại diện." }
+    - { path: api/embeddings.html, title: Embedding Models, level: 1, priority: core, status: planned, note: "Từng nhà cung cấp embedding: bỏ qua, chọn một đại diện." }
+    - { path: api/imageclient.html, title: Image Models, level: 1, priority: later, status: planned }
+    - { path: api/audio.html, title: Audio Models, level: 1, priority: later, status: planned }
+    - { path: api/moderation.html, title: Moderation Models, level: 1, priority: later, status: planned }
+    - { path: api/decision.html, title: Decision Models, level: 1, priority: skip, status: skip, note: "Mới, ít dùng trong ứng dụng phổ biến; để sau khi xong lộ trình chính." }
+    - { path: api/chat-memory.html, title: Chat Memory, level: 0, priority: core, status: done, lessons: [memory], note: "API đã deprecated từ 2.1.0; học qua Session Memory." }
+    - { path: api/session.html, title: Session Memory, level: 0, priority: core, status: partial, lessons: [memory, support-desk], note: "Còn 8 trang con: Concepts, Event Filtering, Compaction, Recall, System Messages, ChatClient Integration, JDBC Repository, Extension Points." }
+    - { path: api/tools.html, title: Tool Calling, level: 0, priority: core, status: partial, lessons: [tool-calling, tool-control], note: "Còn 4 trang con: ToolCallingAdvisor, Tool Search Tool, Tool Call Confirmation, ChatModel Tool Calling." }
+    - { path: api/mcp/mcp-overview.html, title: Model Context Protocol (MCP), level: 0, priority: core, status: planned, note: "Học Client/Server Boot Starters và Annotations; MCP Security đang WIP nên để sau." }
+    - { path: api/retrieval-augmented-generation.html, title: Retrieval Augmented Generation (RAG), level: 0, priority: core, status: planned }
+    - { path: api/etl-pipeline.html, title: ETL Pipeline, level: 1, priority: core, status: planned }
+    - { path: api/testing.html, title: Model Evaluation, level: 0, priority: core, status: planned }
+    - { path: api/vectordbs.html, title: Vector Databases, level: 0, priority: core, status: planned, note: "Học PGvector (đã có PostgreSQL). 20 vector DB còn lại: bỏ qua, API giống nhau." }
+    - { path: api/vectordbs/pgvector.html, title: PGvector, level: 1, priority: core, status: planned }
+    - { path: observability/index.html, title: Observability, level: 0, priority: core, status: planned }
+    - { path: api/docker-compose.html, title: Development-time Services, level: 0, priority: later, status: planned, note: "Project đã dùng Docker Compose cho PostgreSQL." }
+    - { path: api/testcontainers.html, title: Testing — Testcontainers, level: 0, priority: later, status: planned, note: "Project đã dùng Testcontainers cho integration test." }
+    - { path: api/chat/prompt-engineering-patterns.html, title: "Guides — Prompt Engineering Patterns", level: 0, priority: core, status: planned }
+    - { path: api/effective-agents.html, title: "Guides — Building Effective Agents", level: 0, priority: core, status: planned }
+    - { path: guides/getting-started-mcp.html, title: "Guides — Getting Started with MCP", level: 0, priority: core, status: planned }
+    - { path: guides/llm-as-judge.html, title: "Guides — LLM-as-a-Judge Evaluation", level: 0, priority: core, status: planned }
+    - { path: guides/dynamic-tool-search.html, title: "Guides — Dynamic Tool Discovery", level: 0, priority: later, status: planned }
+    - { path: upgrade-notes.html, title: Upgrade Notes, level: 0, priority: skip, status: skip, note: "Chỉ cần khi nâng cấp từ phiên bản cũ." }
+chapters:
+  - number: 0
+    emoji: 🧭
+    title: Nền móng (Overview, AI Concepts, Getting Started)
+    subtitle: Spring AI giải quyết bài toán gì, 4 khái niệm cốt lõi, và cách đưa dữ liệu tới AI
+    lessons:
+      - why-spring-ai
+      - ai-concepts
+      - bring-your-data
+      - big-picture
+  - number: 1
+    emoji: 🚀
+    title: ChatClient cơ bản
+    subtitle: Fluent API, prompt template, system prompt, nhiều model
+    lessons:
+      - first-call
+      - client-config
+      - templates
+      - system-persona
+      - mutate-multimodel
+  - number: 2
+    emoji: 📋
+    title: Đọc kết quả và Structured Output
+    subtitle: Token, metadata, và biến câu trả lời của AI thành object Java
+    lessons:
+      - chat-response
+      - entity
+      - response-entity
+  - number: 3
+    emoji: ⚡
+    title: Streaming
+    subtitle: Hiện chữ ngay khi AI vừa viết, như ChatGPT
+    lessons:
+      - streaming
+      - stream-entity
+  - number: 4
+    emoji: 🛡️
+    title: Advisor và bộ nhớ hội thoại
+    subtitle: 'Chèn logic vào giữa đường đi của request: log, đo giờ, nhớ, chặn'
+    lessons:
+      - advisors
+      - recursive-advisors
+      - memory
+      - safeguard
+  - number: 5
+    emoji: 🛠️
+    title: Tool Calling
+    subtitle: Cho AI "nhờ" code Java của bạn tra dữ liệu thật
+    lessons:
+      - tool-calling
+      - tool-control
+      - support-desk
+glossary:
+  - term: LLM
+    definition: 'Large Language Model: mô hình AI sinh văn bản bằng cách đoán token tiếp theo.'
+    lesson: big-picture
+  - term: Token
+    definition: Mảnh chữ mà model đọc và viết. Đây là đơn vị tính tiền và giới hạn.
+    lesson: big-picture
+  - term: Prompt
+    definition: 'Toàn bộ những gì gửi cho model: danh sách message + tùy chọn.'
+    lesson: big-picture
+  - term: System message
+    definition: 'Chỉ dẫn "luật chơi": vai trò, giọng văn, quy tắc.'
+    lesson: system-persona
+  - term: User message
+    definition: Câu hỏi hoặc yêu cầu của người dùng.
+    lesson: system-persona
+  - term: Assistant message
+    definition: Câu trả lời trước đó của model, nằm trong lịch sử chat.
+    lesson: memory
+  - term: ChatModel
+    definition: Lớp cấp thấp nói chuyện với một nhà cung cấp cụ thể (ví dụ `OpenAiChatModel`).
+    lesson: big-picture
+  - term: ChatClient
+    definition: 'API cấp cao dạng fluent: prompt → call/stream → content/entity.'
+    lesson: first-call
+  - term: Fluent API
+    definition: Kiểu viết code nối các method thành chuỗi, đọc như một câu.
+    lesson: first-call
+  - term: Prompt Template
+    definition: Mẫu prompt có chỗ trống `{biến}`, được điền bằng `.param()`.
+    lesson: templates
+  - term: mutate()
+    definition: Sao chép cấu hình của một ChatClient sang Builder mới để tạo biến thể.
+    lesson: mutate-multimodel
+  - term: temperature
+    definition: 'Độ ngẫu nhiên của câu trả lời. Thấp: ổn định. Cao: sáng tạo.'
+    lesson: mutate-multimodel
+  - term: reasoningEffort
+    definition: Mức độ model "suy nghĩ" trước khi trả lời (low/high).
+    lesson: mutate-multimodel
+  - term: ChatResponse
+    definition: 'Kết quả đầy đủ: câu trả lời + metadata (token, model, finishReason).'
+    lesson: chat-response
+  - term: finishReason
+    definition: 'Lý do model dừng: STOP, LENGTH (bị cắt), TOOL_CALLS…'
+    lesson: chat-response
+  - term: Structured Output
+    definition: Bắt model trả JSON đúng schema rồi chuyển thành object Java.
+    lesson: entity
+  - term: JSON Schema
+    definition: Bản mô tả cấu trúc JSON (field, kiểu dữ liệu), sinh tự động từ record.
+    lesson: entity
+  - term: BeanOutputConverter
+    definition: Sinh chỉ dẫn định dạng từ class Java và parse JSON thành object.
+    lesson: entity
+  - term: Type erasure
+    definition: Java xóa thông tin generic lúc chạy, vì vậy cần `ParameterizedTypeReference`.
+    lesson: entity
+  - term: Streaming
+    definition: Nhận câu trả lời từng mảnh ngay khi model sinh ra.
+    lesson: streaming
+  - term: Flux
+    definition: 'Dòng dữ liệu bất đồng bộ (Reactor), có tính lười: phải subscribe mới chạy.'
+    lesson: streaming
+  - term: SSE
+    definition: 'Server-Sent Events: server giữ kết nối mở và đẩy từng sự kiện `data:`.'
+    lesson: streaming
+  - term: TTFT
+    definition: 'Time To First Token: thời gian chờ tới chữ đầu tiên.'
+    lesson: streaming
+  - term: Advisor
+    definition: Interceptor chạy quanh mỗi lần gọi model (before/after).
+    lesson: advisors
+  - term: Advisor order
+    definition: 'Số nhỏ là lớp ngoài: before chạy sớm, after chạy muộn.'
+    lesson: advisors
+  - term: Stateless
+    definition: Không giữ trạng thái giữa các request. Model là stateless.
+    lesson: memory
+  - term: ChatMemory
+    definition: Nơi lưu lịch sử hội thoại theo conversationId.
+    lesson: memory
+  - term: conversationId
+    definition: Khóa phân biệt các cuộc hội thoại trong ChatMemory.
+    lesson: memory
+  - term: Short-circuit
+    definition: Advisor trả kết quả ngay mà không gọi tiếp chain/model.
+    lesson: safeguard
+  - term: Tool / Function calling
+    definition: Model yêu cầu ứng dụng chạy một hàm, rồi dùng kết quả để trả lời.
+    lesson: tool-calling
+  - term: '@Tool'
+    definition: Annotation đánh dấu method Java có thể được model yêu cầu gọi.
+    lesson: tool-calling
+  - term: Groq
+    definition: Nhà cung cấp chạy LLM tốc độ cao, API tương thích chuẩn OpenAI.
+    lesson: big-picture
+  - term: ChatClient.Builder (prototype)
+    definition: Builder do Spring Boot tạo sẵn. Mỗi lần inject là một builder mới.
+    lesson: client-config
+  - term: '@Primary / @Qualifier'
+    definition: Chọn bean ChatClient mặc định / chọn đích danh một bean theo tên.
+    lesson: client-config
+  - term: defaultXxx / xxx
+    definition: Cấu hình mặc định ở bean / ghi đè cho riêng một request.
+    lesson: client-config
+  - term: FinishReasonCategory
+    definition: 'Lý do dừng chung cho mọi nhà cung cấp: COMPLETED, TRUNCATED, TOOL_CALL, FILTERED, OTHER, UNSPECIFIED.'
+    lesson: chat-response
+  - term: ContentFilteredException
+    definition: entity() ném lỗi này khi bộ lọc an toàn chặn và không có JSON dùng được.
+    lesson: entity
+  - term: GuardrailRefusal
+    definition: Đánh dấu câu từ chối của guardrail advisor (finish reason nhóm FILTERED).
+    lesson: safeguard
+  - term: Recursive advisor
+    definition: Advisor chạy lại phần sau của chuỗi nhiều lần bằng chain.copy(this).
+    lesson: recursive-advisors
+  - term: UsageAccumulator
+    definition: Cộng dồn token qua nhiều lần gọi model trong một recursive advisor.
+    lesson: recursive-advisors
+  - term: Session / SessionService
+    definition: 'Session Memory: nhật ký hội thoại chỉ ghi thêm, thay cho ChatMemory (deprecated từ 2.1.0).'
+    lesson: memory
+  - term: EventFilter.lastN
+    definition: 'Cửa sổ prompt: chỉ đưa N message gần nhất của session vào prompt.'
+    lesson: memory

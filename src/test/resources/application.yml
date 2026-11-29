@@ -10,6 +10,10 @@ spring:
           enabled: true
           advisor-order: 300
 
+learninghub:
+  default-user-id: 00000000-0000-0000-0000-000000000001
+  content-location: classpath*:courses/*/course.yml
+
 logging:
   level:
     org.springframework.ai.chat.client.advisor: DEBUG

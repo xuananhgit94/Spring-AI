@@ -1,0 +1,269 @@
+slug: system-persona
+emoji: 🎭
+title: System prompt, nhập vai và metadata
+summary: Ra "luật chơi" cho AI một lần, áp dụng cho mọi câu hỏi.
+minutes: 6
+content:
+  docs:
+    - path: api/chatclient.html#_using_defaults
+      title: Chat Client API — Default System Text
+      part: partial
+    - path: api/chatclient.html#_message_metadata
+      title: Chat Client API — Message Metadata
+      part: full
+  skills:
+    - Thiết kế system prompt có tham số cho nhiều "vai"
+    - Gắn và kiểm tra metadata cho message
+  problem: |-
+    Bạn muốn AI **luôn** đóng một vai (ví dụ: cướp biển, thám tử) hoặc **luôn** tuân theo quy tắc nào đó, mà không phải nhắc lại trong từng câu hỏi của người dùng.
+
+    Ngoài ra, bạn muốn gắn thêm thông tin "nội bộ" như `userId`, `sessionId` vào request để phục vụ ghi log hay audit.
+  analogy:
+    emoji: 🎬
+    title: Kịch bản cho diễn viên
+    text: |-
+      **System message** là *bản mô tả vai diễn* đưa cho diễn viên trước buổi diễn. **User message** là *câu khán giả hỏi*. Diễn viên trả lời khán giả nhưng luôn giữ đúng vai.
+
+      **Metadata** giống *tờ ghi chú dán ngoài phong bì*: nhân viên hậu trường (advisor, log) đọc được, nhưng **nội dung lá thư gửi AI không chứa nó**.
+  concepts:
+    - term: system message
+      text: 'Chỉ dẫn ở mức "luật chơi": vai trò, giọng văn, giới hạn. Model thường ưu tiên tuân theo system hơn user.'
+    - term: defaultSystem(...) có biến
+      text: '`pirateChatClient` có system mặc định là `"...in the voice of a {voice}"`. Mỗi request chỉ cần cung cấp giá trị: `.system(sp -> sp.param("voice", voice))`.'
+    - term: Metadata của message
+      text: Cặp khóa–giá trị gắn vào message bằng `.metadata(key, value)` hoặc `.metadata(map)`. Dùng cho advisor, log, tracing. Thông thường **không** được gửi tới LLM.
+    - term: Metadata mặc định
+      text: 'Đặt ở builder: `defaultSystem(s -> s.text(...).metadata(...))`, `defaultUser(u -> u.text(...).metadata(...))`. Project dùng cách này cho `systemRole`, `version`, `clientType`.'
+    - term: Kiểm tra metadata
+      text: Key không được `null` hay rỗng, value không được `null`. Map truyền vào cũng không được chứa phần tử `null`. Vi phạm sẽ ném `IllegalArgumentException`.
+    - term: Đọc metadata
+      text: Metadata nằm trong `UserMessage` / `SystemMessage` được tạo ra, đọc bằng `message.getMetadata()`. Rất hữu ích trong advisor hoặc khi xem lại lịch sử hội thoại.
+  diagram:
+    title: System mặc định + tham số theo từng request
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: template
+        label: TemplateRenderer
+        emoji: 📝
+        color: warn
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+    steps:
+      - from: controller
+        to: client
+        label: pirateChatClient.prompt()
+        note: Dùng bean `pirateChatClient`. Nó đã có sẵn system mặc định chứa biến `{voice}`.
+      - from: controller
+        to: client
+        label: .system(sp -> sp.param("voice", …))
+        note: '**Không viết lại** câu system, chỉ điền giá trị cho `{voice}`.'
+      - from: controller
+        to: client
+        label: .user(message).call()
+        note: Thêm câu hỏi của người dùng rồi gọi.
+      - from: client
+        to: template
+        label: render system + user
+        note: 'System trở thành: *"You are a friendly chat bot that answers question in the voice of a Sherlock Holmes"*.'
+      - from: template
+        to: client
+        label: '[system, user]'
+        kind: return
+        note: Prompt cuối cùng có hai message với hai vai trò khác nhau.
+      - from: client
+        to: groq
+        label: gửi Prompt
+        note: Groq đọc system trước, nên trả lời câu hỏi **theo giọng nhân vật**.
+      - from: groq
+        to: client
+        label: câu trả lời đúng vai
+        kind: return
+        note: ''
+      - from: client
+        to: controller
+        label: String
+        kind: return
+        note: ''
+  code:
+    - file: ChatClientConfig.java + BasicChatClientController.java (/persona)
+      code: |-
+        // ChatClientConfig.java
+        @Bean(name = "pirateChatClient")
+        public ChatClient pirateChatClient(ChatClient.Builder builder) {
+            return builder
+                    .defaultSystem("You are a friendly chat bot that answers question in the voice of a {voice}")
+                    .build();
+        }
+
+        // BasicChatClientController.java
+        String response = this.pirateChatClient.prompt()
+                .system(sp -> sp.param("voice", voice))
+                .user(message)
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 5
+            - 5
+          text: System mặc định có **một chỗ trống** là `{voice}`.
+        - lines:
+            - 11
+            - 11
+          text: Mỗi request chỉ điền giá trị. Câu system vẫn lấy từ cấu hình mặc định.
+    - file: controller/BasicChatClientController.java (/metadata)
+      code: |-
+        String response = this.defaultChatClient.prompt()
+                .system(s -> s.text("You are a technical consultant.")
+                        .metadata("auditId", "audit-" + System.currentTimeMillis())
+                        .metadata("department", "enterprise-architecture"))
+                .user(u -> u.text(message)
+                        .metadata("userId", userId)
+                        .metadata("sessionId", sessionId)
+                        .metadata("priority", "HIGH"))
+                .call()
+                .content();
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: Ghi đè system mặc định cho **riêng request này**.
+        - lines:
+            - 3
+            - 4
+          text: Metadata gắn vào system message, ví dụ mã audit.
+        - lines:
+            - 6
+            - 8
+          text: 'Metadata gắn vào user message: ai hỏi, phiên nào, mức ưu tiên. Advisor có thể đọc để ghi log hay phân quyền.'
+  demos:
+    - type: json
+      id: persona
+      title: Cho AI nhập vai
+      path: /api/spring-ai/basic/persona
+      description: Giữ nguyên câu hỏi, chỉ đổi **giọng**, rồi xem câu trả lời thay đổi thế nào.
+      params:
+        - name: voice
+          label: Giọng / nhân vật (giá trị của {voice})
+          default: Captain Jack Sparrow
+        - name: message
+          label: Câu hỏi
+          default: Hòn đảo kho báu gần nhất ở đâu?
+          wide: true
+      presets:
+        - label: 🏴‍☠️ Cướp biển
+          values:
+            voice: Captain Jack Sparrow
+        - label: 🕵️ Sherlock Holmes
+          values:
+            voice: Sherlock Holmes
+            message: Ai đã lấy cốc cà phê của tôi?
+        - label: 📜 Cụ đồ nho
+          values:
+            voice: Vietnamese Confucian scholar who speaks in old-style Vietnamese
+            message: Học lập trình có khó không?
+        - label: 🟢 Yoda
+          values:
+            voice: Master Yoda
+            message: How do I learn Spring AI?
+      historyKey: voice
+    - type: json
+      id: metadata
+      title: Gắn metadata vào message
+      path: /api/spring-ai/basic/metadata
+      description: Câu trả lời của AI **không** nhắc tới userId/sessionId, vì metadata không nằm trong nội dung gửi cho model.
+      params:
+        - name: userId
+          label: userId
+          default: usr-789
+        - name: sessionId
+          label: sessionId
+          default: sess-123
+        - name: message
+          label: Câu hỏi
+          default: What are the advantages of Java 25? Answer in 3 bullets.
+          wide: true
+  pitfalls:
+    - Gọi `.system("...")` trong request sẽ **thay** system mặc định chứ không cộng thêm.
+    - Đừng nhét dữ liệu nhạy cảm vào system prompt với suy nghĩ "người dùng không thấy". Người dùng có thể dụ model nói lại nội dung này.
+  takeaways:
+    - '`system` = luật chơi, `user` = câu hỏi.'
+    - '`defaultSystem` có thể chứa biến, và request chỉ cần điền giá trị.'
+    - Metadata phục vụ ứng dụng của bạn (log, audit), không phải cho model.
+  quiz:
+    - q: Muốn mọi câu trả lời của một ChatClient đều bằng giọng cướp biển, đặt chỉ dẫn ở đâu là hợp lý nhất?
+      options:
+        - Trong từng user message
+        - Trong `defaultSystem` của bean ChatClient
+        - Trong metadata
+        - Trong `application.yml` ở mục `server.port`
+      answer: 1
+      explain: Đặt một lần ở `defaultSystem`, áp dụng cho mọi request.
+    - q: Model có "đọc" được `userId` mà bạn gắn qua `.metadata("userId", ...)` không?
+      options:
+        - Có, nó nằm trong nội dung prompt
+        - Thông thường là không. Metadata dùng cho ứng dụng (advisor, log)
+        - Chỉ khi dùng Groq
+        - Chỉ khi `temperature = 0`
+      answer: 1
+      explain: 'Bạn có thể kiểm chứng bằng demo: AI không nhắc gì tới userId.'
+exercise:
+  level: 2
+  title: Chatbot cho nhiều thương hiệu
+  scenario: Bạn bán phần mềm chatbot cho nhiều cửa hàng. Mỗi cửa hàng có **tên** và **phong cách** riêng, nhưng dùng chung một ChatClient.
+  requirements:
+    - 'Bean `brandClient` có `defaultSystem` chứa 2 biến: `{brand}` và `{style}`.'
+    - '`GET /api/brand-chat?brand=Highlands&style=tre-trung&message=...` chỉ điền giá trị cho 2 biến, không viết lại câu system.'
+    - Gắn metadata `userId` vào user message. Kiểm chứng rằng câu trả lời của AI không nhắc tới userId.
+    - Thử truyền `.metadata("userId", null)`, bắt `IllegalArgumentException` và trả lỗi 400 có thông báo rõ ràng.
+  hints:
+    - 'Điền biến cho system mặc định: `.system(sp -> sp.param("brand", brand).param("style", style))`.'
+    - 'Metadata: `.user(u -> u.text(message).metadata("userId", userId))`. Theo tài liệu, key không được rỗng và value không được null.'
+    - 'Trả lỗi 400 nhanh: `throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage())`.'
+  verify:
+    steps:
+      - Gọi cùng một câu hỏi với `brand=Highlands&style=tre-trung` và `brand=Vinamilk&style=than-thien-gia-dinh`
+    expect: Hai câu trả lời mang hai giọng văn khác nhau và tự giới thiệu đúng tên thương hiệu.
+  solution:
+    - file: ChatClientConfig.java (thêm bean)
+      code: |-
+        @Bean
+        ChatClient brandClient(ChatClient.Builder builder) {
+            return builder
+                    .defaultSystem("Bạn là trợ lý của thương hiệu {brand}. Luôn trả lời với phong cách {style}, tối đa 3 câu.")
+                    .build();
+        }
+    - file: BrandController.java
+      code: |-
+        @RestController
+        class BrandController {
+
+            private final ChatClient brandClient;
+
+            BrandController(@Qualifier("brandClient") ChatClient brandClient) {
+                this.brandClient = brandClient;
+            }
+
+            @GetMapping("/api/brand-chat")
+            Map<String, String> chat(@RequestParam String brand, @RequestParam String style,
+                                     @RequestParam String message, @RequestParam(required = false) String userId) {
+                try {
+                    String answer = brandClient.prompt()
+                            .system(sp -> sp.param("brand", brand).param("style", style))
+                            .user(u -> u.text(message).metadata("userId", userId))  // null userId -> IllegalArgumentException
+                            .call()
+                            .content();
+                    return Map.of("answer", answer);
+                } catch (IllegalArgumentException e) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Metadata không hợp lệ: " + e.getMessage());
+                }
+            }
+        }

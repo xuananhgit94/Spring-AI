@@ -1,0 +1,319 @@
+slug: recursive-advisors
+emoji: 🔁
+title: 'Recursive Advisors: advisor tự gọi lại model'
+summary: 'Chạy lại phần sau của chuỗi advisor nhiều lần: vòng lặp tool, kiểm tra JSON rồi thử lại.'
+minutes: 7
+content:
+  docs:
+    - path: api/advisors-recursive.html
+      title: Recursive Advisors
+      part: full
+  skills:
+    - Viết advisor đệ quy tự thử lại, cộng dồn token đúng cách
+  problem: |-
+    Có những việc mà **một lần gọi model là chưa đủ**:
+    - Model xin gọi tool → chạy tool → phải gọi model **lần nữa** kèm kết quả.
+    - Model trả JSON sai schema → phải gọi **lại** kèm thông báo lỗi để nó tự sửa.
+
+    Ta cần một advisor có thể **chạy lại phần phía sau của chuỗi** nhiều lần trong cùng một request. Đó là **recursive advisor**.
+  analogy:
+    emoji: ✍️
+    title: Biên tập viên và bản thảo
+    text: |-
+      Biên tập viên (recursive advisor) gửi yêu cầu cho tác giả (model). Bản thảo chưa đạt thì **gửi lại kèm nhận xét**, lặp tới khi đạt hoặc hết số lần cho phép.
+
+      Tổng biên tập ngồi phía trước (advisor có order nhỏ hơn) **chỉ thấy bản cuối cùng**. Còn thư ký ngồi phía sau (advisor có order lớn hơn) thì thấy **từng lần** gửi đi.
+  concepts:
+    - term: chain.copy(this)
+      text: '`CallAdvisorChain.copy(advisor)` tạo một chuỗi con chỉ gồm các advisor **đứng sau** advisor đó. Gọi `nextCall` trên chuỗi con nhiều lần = lặp lại phần sau, kể cả lời gọi model. Advisor phía trước **không chạy lại**.'
+    - term: ToolCallingAdvisor
+      text: 'Recursive advisor có sẵn: lặp tới khi model hết yêu cầu gọi tool. Hỗ trợ `returnDirect` (trả kết quả tool thẳng cho người gọi). Implement marker `ToolAdvisor`, nên chuỗi chỉ có một tool advisor. Token được cộng dồn qua mọi vòng.'
+    - term: StructuredOutputValidationAdvisor
+      text: 'Recursive advisor có sẵn: kiểm tra JSON theo schema, sai thì gọi lại kèm lỗi, mặc định tối đa **3** lần (`maxRepeatAttempts`). Cấu hình bằng `outputType(...)` **hoặc** `outputJsonSchema(...)`, không dùng cả hai. Cách dùng nhanh là `entity(X.class, spec -> spec.validateSchema())`.'
+    - term: UsageAccumulator
+      text: Advisor gọi model nhiều lần thì phải **cộng dồn token**, nếu không người gọi chỉ thấy token của lần cuối. Tạo mới mỗi lần `adviseCall`, gọi `addRoundResponse(...)` sau mỗi vòng, rồi `applyAccumulatedUsage(response)` ở cuối.
+    - term: Trong hay ngoài vòng lặp?
+      text: 'Advisor có order **nhỏ hơn** tool advisor chạy **một lần** mỗi request (ngoài vòng). Advisor có order **lớn hơn** chạy **mỗi vòng** (trong vòng). Project đặt `spring.ai.chat.client.tool-calling.advisor-order: 300`, nên `SimpleLoggerAdvisor` (order 0) nằm ngoài vòng lặp tool.'
+  figures:
+    - src: advisors-recursive.png
+      docs: api/advisors-recursive.html
+      caption: 'Recursive advisor có ô quyết định "?" sau bước After: nếu kết quả chưa đạt, nó cho request chạy lại xuống phần dưới của chuỗi (vùng Repeatable).'
+  diagram:
+    title: Kiểm tra JSON và thử lại (ví dụ)
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: validator
+        label: Validation…
+        emoji: 🔁
+        color: danger
+      - id: logger
+        label: SimpleLogger…
+        emoji: 📜
+        color: warn
+      - id: model
+        label: ChatModel
+        emoji: 🔌
+        color: ai
+    steps:
+      - from: controller
+        to: validator
+        label: .call().entity(…)
+        note: Request đi vào recursive advisor.
+      - from: validator
+        to: logger
+        label: copy(this).nextCall() · lần 1
+        note: Gọi **chuỗi con** gồm các advisor phía sau, rồi tới model.
+      - from: logger
+        to: model
+        label: gọi model
+        note: Advisor phía sau (logger) quan sát được lần gọi này.
+      - from: model
+        to: logger
+        label: JSON thiếu field "priority"
+        kind: return
+        note: ''
+      - from: logger
+        to: validator
+        label: response 1
+        kind: return
+        note: ''
+      - from: validator
+        to: validator
+        label: 'so với schema: sai'
+        note: Ghi nhận token của lần 1 (`addRoundResponse`), rồi **thêm thông báo lỗi** vào prompt.
+      - from: validator
+        to: logger
+        label: copy(this).nextCall() · lần 2
+        note: Chạy lại phần sau của chuỗi với prompt đã sửa. Logger **lại** thấy lần gọi này.
+      - from: logger
+        to: model
+        label: gọi model
+        note: ''
+      - from: model
+        to: logger
+        label: JSON hợp lệ
+        kind: return
+        note: ''
+      - from: logger
+        to: validator
+        label: response 2
+        kind: return
+        note: ''
+      - from: validator
+        to: controller
+        label: object + token cộng dồn
+        kind: return
+        note: '`applyAccumulatedUsage`: số token trả về là **tổng** của cả 2 lần. Controller chỉ thấy kết quả cuối.'
+  code:
+    - file: 'Ví dụ từ tài liệu Spring AI: StructuredOutputValidationAdvisor'
+      code: |-
+        var validationAdvisor = StructuredOutputValidationAdvisor.builder()
+            .outputType(MyResponseType.class)
+            .maxRepeatAttempts(3)
+            .build();
+
+        var chatClient = ChatClient.builder(chatModel)
+            .defaultAdvisors(validationAdvisor)
+            .build();
+
+        // Or simply, on the entity() call:
+        ActorFilms actorFilms = chatClient.prompt()
+            .user("Generate the filmography for a random actor.")
+            .call()
+            .entity(ActorFilms.class, spec -> spec.validateSchema());
+      notes:
+        - lines:
+            - 2
+            - 3
+          text: Schema sinh từ kiểu Java. Thử tối đa 3 lần.
+        - lines:
+            - 7
+            - 7
+          text: Gắn như mọi advisor khác.
+        - lines:
+            - 14
+            - 14
+          text: 'Cách ngắn: `validateSchema()` bật đúng cơ chế này cho riêng lời gọi `entity()`.'
+    - file: 'Ví dụ từ tài liệu Spring AI: cộng dồn token trong advisor tự viết'
+      code: |-
+        UsageAccumulator usage = new UsageAccumulator();
+        ChatClientResponse response;
+        do {
+            response = callAdvisorChain.copy(this).nextCall(request);
+            usage.addRoundResponse(response.chatResponse());
+            // ... decide whether to loop again ...
+        }
+        while (loopAgain);
+        return usage.applyAccumulatedUsage(response);
+      notes:
+        - lines:
+            - 1
+            - 1
+          text: Tạo mới cho **mỗi** lần `adviseCall`.
+        - lines:
+            - 4
+            - 4
+          text: Chạy lại phần sau của chuỗi (kể cả model).
+        - lines:
+            - 5
+            - 5
+          text: Ghi nhận token của vòng này.
+        - lines:
+            - 9
+            - 9
+          text: Gắn tổng token vào response cuối cùng.
+    - file: src/main/resources/application.yml (project)
+      lang: yaml
+      code: |-
+        spring:
+          ai:
+            chat:
+              client:
+                tool-calling:
+                  enabled: true
+                  advisor-order: 300
+      notes:
+        - lines:
+            - 6
+            - 6
+          text: '`false` thì tool vẫn được gửi cho model, nhưng **không tự chạy**.'
+        - lines:
+            - 7
+            - 7
+          text: Vị trí của ToolCallingAdvisor trong chuỗi. Mặc định là `HIGHEST_PRECEDENCE + 300`; project đặt `300`.
+  pitfalls:
+    - Gọi `chain.nextCall(...)` nhiều lần (thay vì `chain.copy(this).nextCall(...)`) sẽ làm hỏng chuỗi. Muốn lặp thì phải dùng `copy(this)`.
+    - 'Quên `UsageAccumulator` thì báo cáo chi phí sẽ sai: chỉ đếm token của lần gọi cuối.'
+    - Không giới hạn số lần thử thì có thể lặp mãi và tốn rất nhiều token.
+  takeaways:
+    - Recursive advisor = advisor chạy lại phần sau của chuỗi bằng `copy(this)`.
+    - 'Có sẵn: `ToolCallingAdvisor`, `StructuredOutputValidationAdvisor`.'
+    - Luôn giới hạn số lần thử và cộng dồn token.
+  quiz:
+    - q: Trong một recursive advisor, `callAdvisorChain.copy(this)` trả về gì?
+      options:
+        - Toàn bộ chuỗi từ đầu
+        - Chuỗi con gồm các advisor **đứng sau** advisor hiện tại
+        - Một bản sao của request
+        - Một ChatClient mới
+      answer: 1
+      explain: Nhờ vậy advisor phía trước không bị chạy lại, còn advisor phía sau thấy được từng vòng.
+    - q: Model cần 2 vòng tool mới trả lời xong. Không dùng `UsageAccumulator` thì token trả về là bao nhiêu?
+      options:
+        - Tổng của các lần gọi
+        - Chỉ của lần gọi cuối
+        - '0'
+        - Gấp đôi
+      answer: 1
+      explain: Vì vậy `ToolCallingAdvisor` và `StructuredOutputValidationAdvisor` đều tự cộng dồn token.
+exercise:
+  level: 5
+  title: Advisor "trả lời ngắn gọn" có tự thử lại
+  scenario: 'Màn hình đồng hồ thông minh chỉ hiển thị được **tối đa 25 từ**. Viết một recursive advisor: nếu câu trả lời quá dài thì tự gọi lại model, kèm góp ý, tối đa 3 lần, và **cộng dồn token** của mọi lần gọi.'
+  requirements:
+    - Tạo `ConciseAdvisor implements CallAdvisor` với `maxWords` và `maxAttempts`.
+    - 'Trong `adviseCall`: lặp `chain.copy(this).nextCall(request)`. Nếu quá dài, tạo request mới bằng `augmentUserMessage(...)` kèm góp ý.'
+    - Dùng `UsageAccumulator` để token trả về là tổng của mọi lần gọi.
+    - Ghi số lần thử vào context của response. Endpoint `GET /api/watch?q=...` trả về `answer`, `words`, `attempts`, `totalTokens`.
+  starter:
+    file: ConciseAdvisor.java
+    code: |-
+      public class ConciseAdvisor implements CallAdvisor {
+
+          private final int maxWords;
+          private final int maxAttempts;
+
+          public ConciseAdvisor(int maxWords, int maxAttempts) {
+              this.maxWords = maxWords;
+              this.maxAttempts = maxAttempts;
+          }
+
+          @Override
+          public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+              UsageAccumulator usage = new UsageAccumulator();
+              // TODO: loop with chain.copy(this).nextCall(...), count words, retry with feedback
+              return null;
+          }
+
+          @Override
+          public String getName() { return "ConciseAdvisor"; }
+
+          @Override
+          public int getOrder() { return Ordered.HIGHEST_PRECEDENCE + 500; }
+      }
+  hints:
+    - '`chain.copy(this)` tạo một chuỗi con chỉ gồm các advisor **sau** advisor này. Nhờ vậy mỗi vòng lặp chạy lại phần còn lại của chuỗi, kể cả lời gọi model.'
+    - 'Đếm từ: `text.trim().split("\\s+").length`.'
+    - 'Cuối vòng lặp: `usage.applyAccumulatedUsage(response).mutate().context("attempts", attempt).build()`.'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/watch?q=Giai%20thich%20chi%20tiet%20co%20che%20garbage%20collection%20trong%20Java"`'
+    expect: '`attempts` thường lớn hơn 1, `words` ≤ 25 (nếu model nghe lời), và `totalTokens` lớn hơn một lần gọi đơn lẻ.'
+  solution:
+    - file: ConciseAdvisor.java
+      code: |-
+        public class ConciseAdvisor implements CallAdvisor {
+
+            public static final String ATTEMPTS = "concise_attempts";
+            private final int maxWords;
+            private final int maxAttempts;
+
+            public ConciseAdvisor(int maxWords, int maxAttempts) {
+                this.maxWords = maxWords;
+                this.maxAttempts = maxAttempts;
+            }
+
+            @Override
+            public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+                UsageAccumulator usage = new UsageAccumulator();
+                String question = request.prompt().getUserMessage().getText();
+                ChatClientRequest current = request;
+                ChatClientResponse response;
+                int attempt = 0;
+
+                while (true) {
+                    attempt++;
+                    response = chain.copy(this).nextCall(current);     // re-run the rest of the chain
+                    usage.addRoundResponse(response.chatResponse());
+
+                    int words = countWords(response.chatResponse().getResult().getOutput().getText());
+                    if (words <= maxWords || attempt >= maxAttempts) break;
+
+                    String feedback = question + "\n\nYour previous answer had " + words
+                            + " words. Answer again in at most " + maxWords + " words.";
+                    current = request.mutate().prompt(request.prompt().augmentUserMessage(feedback)).build();
+                }
+
+                return usage.applyAccumulatedUsage(response).mutate().context(ATTEMPTS, attempt).build();
+            }
+
+            private static int countWords(String text) {
+                return (text == null || text.isBlank()) ? 0 : text.trim().split("\\s+").length;
+            }
+
+            @Override
+            public String getName() { return "ConciseAdvisor"; }
+
+            @Override
+            public int getOrder() { return Ordered.HIGHEST_PRECEDENCE + 500; }
+        }
+    - file: WatchController.java
+      code: |-
+        @GetMapping("/api/watch")
+        Map<String, Object> watch(@RequestParam String q) {
+            ChatClientResponse r = chatClient.prompt()
+                    .advisors(new ConciseAdvisor(25, 3))
+                    .user(q)
+                    .call()
+                    .chatClientResponse();
+
+            String answer = r.chatResponse().getResult().getOutput().getText();
+            return Map.of(
+                    "answer", answer,
+                    "words", answer.trim().split("\\s+").length,
+                    "attempts", r.context().get(ConciseAdvisor.ATTEMPTS),
+                    "totalTokens", r.chatResponse().getMetadata().getUsage().getTotalTokens());
+        }

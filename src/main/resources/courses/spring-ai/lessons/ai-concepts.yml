@@ -1,0 +1,217 @@
+slug: ai-concepts
+emoji: 🧠
+title: 'Model, prompt, token, embedding: 4 khái niệm quyết định mọi thứ'
+summary: Hiểu đúng 4 khái niệm này thì giải thích được chi phí, giới hạn và lỗi của mọi ứng dụng AI.
+minutes: 10
+content:
+  realWorld: |-
+    Tháng đầu chạy chatbot, hóa đơn AI gấp 5 lần dự tính. Một số câu trả lời bị cắt giữa chừng. JSON trả về thỉnh thoảng làm app crash.
+    Cả ba sự cố đều giải thích được bằng 4 khái niệm trong bài này: model, prompt, token và (sắp tới) embedding.
+  docs:
+    - path: concepts.html
+      title: AI Concepts (Models, Prompts, Prompt Templates, Embeddings, Tokens, Structured Output)
+      part: full
+  skills:
+    - Ước lượng chi phí AI theo token trước khi đưa tính năng lên production
+    - Giải thích và xử lý câu trả lời bị cắt (context window, giới hạn token đầu ra)
+    - Chọn đúng loại model cho từng loại đầu vào/đầu ra
+  problem: |-
+    Trang AI Concepts mở đầu bằng lời khuyên: **"We recommend reading it closely to understand the ideas behind how Spring AI is implemented"**. Mọi API của Spring AI (ChatClient, PromptTemplate, Usage, EmbeddingModel, OutputConverter…) đều là cách hiện thực hóa các khái niệm ở đây.
+
+    Người mới thường coi model là "hộp đen nhận chữ, trả chữ". AI engineer thì nhìn thấy: chữ bị cắt thành **token**, token **tính tiền** và bị giới hạn bởi **context window**, prompt là **nhiều message có vai trò**, còn "trả về JSON" thực chất **vẫn chỉ là một String**.
+  analogy:
+    emoji: 🚕
+    title: Taxi tính tiền theo cây số, cả lượt đi lẫn lượt về
+    text: |-
+      Token giống **cây số taxi**: bạn trả tiền cho quãng đường đi (**input**: mọi thứ bạn gửi, kể cả lịch sử chat và tài liệu nhét vào) và quãng đường về (**output**: chữ model viết ra).
+      **Context window** là dung tích bình xăng: một chuyến không thể dài quá mức đó. Muốn đi xa hơn (tóm tắt cả bộ Shakespeare) thì phải chia chặng, và Spring AI có công cụ giúp chia.
+  concepts:
+    - term: Models
+      text: 'Thuật toán học từ dữ liệu lớn để tạo ra chữ, ảnh, âm thanh… Có nhiều loại theo đầu vào/đầu ra: **LLM** (ngôn ngữ/code → ngôn ngữ/code), **tạo ảnh**, **giọng nói ↔ chữ**, và **embedding model** (chữ/ảnh → **vector số**). Chữ "P" trong GPT là **Pre-trained**: model đã được huấn luyện sẵn, nên bạn dùng như một công cụ mà không cần biết huấn luyện model.'
+    - term: Prompts
+      text: 'Không chỉ là một chuỗi gõ vào ô chat. Prompt gồm **nhiều đoạn, mỗi đoạn có vai trò**: `system` (dặn model cách cư xử, đặt bối cảnh), `user` (đầu vào của người dùng). "Prompt Engineering" đã thành một chuyên môn riêng; tài liệu dẫn nghiên cứu cho thấy câu *"Take a deep breath and work on this step by step"* làm kết quả tốt lên.'
+    - term: Prompt Templates
+      text: 'Prompt có phần cố định và phần thay bằng dữ liệu người dùng, ví dụ `Tell me a {adjective} joke about {content}.`. Spring AI dùng thư viện **StringTemplate**. Tài liệu so sánh: template giống **View** trong Spring MVC, dữ liệu là một `Map` (model), kết quả "render" ra chính là nội dung prompt.'
+    - term: Tokens
+      text: 'Đơn vị model đọc và viết: vào thì chữ → token, ra thì token → chữ. Tiếng Anh: **1 token ≈ 75% một từ** (toàn bộ Shakespeare ~900.000 từ ≈ 1,2 triệu token). **Tokens = Money**: cả input lẫn output đều tính tiền. Model có **giới hạn token mỗi lần gọi (context window)**; phần vượt quá **không được xử lý**.'
+    - term: Embeddings
+      text: 'Biểu diễn chữ/ảnh/video thành **mảng số thực (vector)**; độ dài mảng gọi là **số chiều**. Hai nội dung càng **gần nghĩa** thì vector càng **gần nhau**, nên tính khoảng cách giữa vector là biết độ giống nhau. Đây là nền móng của tìm kiếm theo nghĩa và **RAG**. Tài liệu nhấn mạnh: dev Java không cần hiểu toán phía sau, chỉ cần hiểu vai trò.'
+    - term: Structured Output
+      text: 'Kết quả của model **luôn là `String`**, kể cả khi bạn xin JSON: nó có thể là JSON đúng, nhưng chưa phải cấu trúc dữ liệu. Và việc "xin JSON trong prompt" **không chính xác 100%**. Spring AI giải quyết bằng converter: thêm chỉ dẫn định dạng vào prompt, rồi chuyển text thành object (bạn đã dùng `.entity(...)`).'
+  figures:
+    - src: spring-ai-concepts-tokens.png
+      docs: concepts.html#_tokens
+      caption: 'Một đoạn văn tiếng Anh bị tokenizer cắt thành từng mảnh (mỗi màu là một token). Để ý: token không trùng với từ, dấu câu và khoảng trắng cũng tốn token.'
+    - src: spring-ai-embeddings.jpg
+      docs: concepts.html#_embeddings
+      caption: 'Embedding biến văn bản thành vector số. Câu càng gần nghĩa thì vector càng gần nhau, đó là nền móng của tìm kiếm ngữ nghĩa và RAG.'
+  diagram:
+    title: 'Hành trình của token: từ câu hỏi tới hóa đơn'
+    participants:
+      - id: app
+        label: Ứng dụng
+        emoji: 🧑‍💻
+        color: info
+      - id: tok
+        label: Tokenizer
+        emoji: ✂️
+        color: warn
+      - id: llm
+        label: LLM (context window)
+        emoji: 🧠
+        color: ai
+      - id: bill
+        label: Hóa đơn
+        emoji: 💸
+        color: danger
+    steps:
+      - from: app
+        to: tok
+        label: system + lịch sử + tài liệu + câu hỏi
+        note: '**Input** không chỉ là câu hỏi. Mọi thứ trong prompt đều bị tính: system prompt, lịch sử chat (Chương Memory), tài liệu nhét vào (RAG).'
+      - from: tok
+        to: llm
+        label: '[Spring][ AI][ là][ gì]…'
+        note: Chữ bị cắt thành token. Tiếng Anh ~0,75 từ/token; tiếng Việt có dấu thường bị cắt vụn hơn, nên tốn nhiều token hơn cho cùng một ý (bạn sẽ tự đo trong bài tập).
+      - from: llm
+        to: llm
+        label: kiểm tra context window
+        note: Tổng input + output của **một lần gọi** phải nằm trong context window. Vượt quá thì phần thừa không được xử lý.
+      - from: llm
+        to: app
+        label: token đầu ra → chữ
+        kind: return
+        note: 'Model sinh **từng token**. Nếu chạm giới hạn đầu ra (`max-tokens`), câu bị cắt: finish reason nhóm `TRUNCATED` (Chương 2).'
+      - from: llm
+        to: bill
+        label: usage {prompt, completion}
+        note: '**Tokens = Money**: cả input và output đều tính tiền. Spring AI trả số liệu này trong `ChatResponse.getMetadata().getUsage()`.'
+  code:
+    - file: Ví dụ từ tài liệu (concepts) — prompt template
+      lang: plaintext
+      code: Tell me a {adjective} joke about {content}.
+      notes:
+        - lines: [1, 1]
+          text: '`{adjective}` và `{content}` là chỗ trống, được điền từ một `Map` lúc chạy. Giống View + Model trong Spring MVC.'
+    - file: controller/ResponseMappingController.java (project) — đọc số token
+      code: |-
+        ChatResponse chatResponse = this.chatClient.prompt()
+                .user(prompt)
+                .call()
+                .chatResponse();
+
+        var usage = chatResponse.getMetadata().getUsage();
+        usage.getPromptTokens();      // input: everything you sent
+        usage.getCompletionTokens();  // output: what the model wrote
+        usage.getTotalTokens();
+      notes:
+        - lines: [4, 4]
+          text: Phải lấy `ChatResponse` (không phải `.content()`) mới có số token.
+        - lines: [6, 9]
+          text: 'Ba con số quyết định hóa đơn. Hãy log chúng ngay từ ngày đầu tiên.'
+  pitfalls:
+    - Chỉ ước lượng chi phí theo câu hỏi của người dùng, quên system prompt, lịch sử chat và tài liệu RAG cũng là input.
+    - Tin rằng "đã dặn trả JSON" thì chắc chắn có JSON. Kết quả vẫn là `String` và có thể sai định dạng.
+    - Đặt `max-tokens` quá thấp rồi ngạc nhiên vì câu trả lời bị cắt. Với model suy luận, phần "suy nghĩ" cũng tiêu token.
+  takeaways:
+    - 'Mọi thứ đi vào model đều là token; token = tiền và = giới hạn.'
+    - Prompt = nhiều message có vai trò; template = View + Model.
+    - Embedding = vector biểu diễn **nghĩa**, nền móng của RAG.
+    - Output của model luôn là `String`; cấu trúc phải được "chuyển đổi" có kiểm soát.
+  quiz:
+    - q: Chatbot gửi lại **toàn bộ lịch sử** ở mỗi lượt. Mỗi lượt thêm khoảng 100 token. Khi hội thoại dài **gấp đôi** (20 lượt thay vì 10), **tổng** token đầu vào của cả hội thoại tăng khoảng bao nhiêu?
+      options:
+        - Gấp đôi
+        - Khoảng gấp 4
+        - Không đổi
+        - Gấp 20
+      answer: 1
+      hint: Lượt thứ n phải gửi lại n−1 lượt trước. Cộng dồn 1 + 2 + … + n tăng như thế nào?
+      explain: 'Tổng ≈ n²/2. Gấp đôi n thì gấp ~4 lần. Đây là lý do có cửa sổ nhớ (`EventFilter.lastN`), tóm tắt (compaction) và RAG thay vì nhét hết vào prompt.'
+    - q: 'Context window của model là 128K token. Điều này nghĩa là gì?'
+      options:
+        - Model trả lời tối đa 128K từ
+        - Tổng token của **một lần gọi** (input + output) không vượt quá 128K; phần vượt quá không được xử lý
+        - Mỗi ngày chỉ gọi được 128K token
+        - Model nhớ được 128K token giữa các lần gọi
+      answer: 1
+      explain: 'Model không nhớ gì giữa các lần gọi (stateless). Context window là giới hạn **mỗi lần gọi**, và cả input lẫn output đều chiếm chỗ trong đó.'
+    - q: 'Bạn thêm vào prompt "Hãy trả lời bằng JSON đúng định dạng". Vì sao như vậy **chưa đủ** cho code production?'
+      options:
+        - Vì model không hiểu tiếng Việt
+        - Vì kết quả vẫn là `String`, và việc xin JSON trong prompt không chính xác 100%; cần converter và kiểm tra
+        - Vì JSON chậm hơn XML
+        - Vì Spring không đọc được JSON
+      answer: 1
+      explain: Tài liệu nói rõ hai điều này. Đó là lý do tồn tại Structured Output, `entity()`, `validateSchema()` và structured output gốc của nhà cung cấp.
+    - q: 'Hai câu "Tôi muốn hủy đơn hàng" và "Làm sao để không nhận món đã đặt nữa" gần như không có từ chung. Vì sao embedding của chúng lại **gần nhau**?'
+      options:
+        - Vì cùng độ dài
+        - Vì embedding biểu diễn **nghĩa**, không phải từ ngữ, nên nội dung giống nghĩa nằm gần nhau trong không gian vector
+        - Vì cùng là tiếng Việt
+        - Vì model nhớ hai câu này
+      answer: 1
+      explain: Đây là lý do tìm kiếm bằng embedding (vector search) tìm được tài liệu đúng ý ngay cả khi người dùng diễn đạt khác.
+exercise:
+  level: 2
+  title: 'Phòng thí nghiệm token: đo chi phí thật trước khi lên production'
+  scenario: |-
+    Trước khi duyệt tính năng chatbot, sếp hỏi ba câu: **"Mỗi tháng tốn bao nhiêu? Tiếng Việt có đắt hơn không? Chat càng dài thì chi phí tăng ra sao?"**
+    Bạn trả lời bằng **số liệu đo thật**, không bằng cảm tính. Đây là việc AI engineer phải làm trước mọi tính năng AI.
+  requirements:
+    - '`GET /api/tokens?text=...` gọi model và trả về `promptTokens`, `completionTokens`, `totalTokens` (lấy từ `Usage`) cùng `finishReasonCategory`.'
+    - 'Đo **cùng một đoạn nội dung** ở tiếng Anh và tiếng Việt (tự chọn đoạn ~100 từ), ghi lại tỉ lệ token VI/EN.'
+    - '`GET /api/cost?inPrice=...&outPrice=...&requestsPerDay=...&text=...` tính chi phí **mỗi tháng** (giá theo USD/1 triệu token, tách giá input và output).'
+    - '`GET /api/cost/chat?turns=N&tokensPerTurn=T` tính tổng token đầu vào khi chatbot **gửi lại toàn bộ lịch sử** mỗi lượt, và so sánh N=10 với N=20.'
+    - 'Cố ý gọi với `maxTokens` rất nhỏ (ví dụ 30) và quan sát `finishReasonCategory`.'
+  hints:
+    - '`.call().chatResponse()` rồi `getMetadata().getUsage()`. Giới hạn đầu ra cho một request: `.options(OpenAiChatOptions.builder().maxTokens(30))`.'
+    - 'Lượt thứ k gửi lại k lượt trước (gồm cả câu hỏi mới), nên tổng input ≈ T·(1 + 2 + … + N) = T·N(N+1)/2.'
+    - 'Chi phí tháng = 30 × requestsPerDay × (promptTokens × inPrice + completionTokens × outPrice) / 1.000.000.'
+  verify:
+    steps:
+      - '`/api/tokens` với đoạn tiếng Anh, rồi với bản dịch tiếng Việt.'
+      - '`/api/cost/chat?turns=10&tokensPerTurn=100` và `turns=20`.'
+      - '`/api/tokens?text=Viết bài luận 500 từ về Java&maxTokens=30`.'
+    expect: 'Bản tiếng Việt thường tốn nhiều token hơn (bạn tự kết luận bằng số liệu). Chat 20 lượt tốn khoảng **4 lần** chat 10 lượt (21.000 so với 5.500 token). Lời gọi `maxTokens=30` có category `TRUNCATED`.'
+  solution:
+    - file: TokenLabController.java
+      code: |-
+        @RestController
+        @RequestMapping("/api")
+        class TokenLabController {
+
+            private final ChatClient chatClient;
+
+            TokenLabController(ChatClient.Builder builder) {
+                this.chatClient = builder.build();
+            }
+
+            @GetMapping("/tokens")
+            Map<String, Object> tokens(@RequestParam String text, @RequestParam(required = false) Integer maxTokens) {
+                var spec = chatClient.prompt().user("Tóm tắt trong 1 câu: " + text);
+                if (maxTokens != null) spec = spec.options(OpenAiChatOptions.builder().maxTokens(maxTokens));
+                ChatResponse r = spec.call().chatResponse();
+                Usage u = r.getMetadata().getUsage();
+                return Map.of(
+                        "promptTokens", u.getPromptTokens(),
+                        "completionTokens", u.getCompletionTokens(),
+                        "totalTokens", u.getTotalTokens(),
+                        "finishReasonCategory", r.getResult().getMetadata().getFinishReasonCategory());
+            }
+
+            @GetMapping("/cost")
+            Map<String, Object> cost(@RequestParam double inPrice, @RequestParam double outPrice,
+                                     @RequestParam int requestsPerDay, @RequestParam String text) {
+                Usage u = chatClient.prompt().user(text).call().chatResponse().getMetadata().getUsage();
+                double perRequest = (u.getPromptTokens() * inPrice + u.getCompletionTokens() * outPrice) / 1_000_000;
+                return Map.of("perRequestUsd", perRequest, "perMonthUsd", perRequest * requestsPerDay * 30);
+            }
+
+            // History is resent every turn: turn k carries k turns of tokens
+            @GetMapping("/cost/chat")
+            Map<String, Object> chatCost(@RequestParam int turns, @RequestParam int tokensPerTurn) {
+                long total = (long) tokensPerTurn * turns * (turns + 1) / 2;
+                return Map.of("turns", turns, "totalInputTokens", total, "growth", "≈ quadratic: 2x turns → ~4x tokens");
+            }
+        }

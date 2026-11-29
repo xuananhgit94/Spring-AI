@@ -32,11 +32,16 @@ Dự án này được thiết kế làm **Practice 1 chuẩn mực**, bám sát
 D:\Workspace\Project\Spring-AI
 ├── AI-UI\                                    # Giao diện Learning Hub (Vue 3), chạy riêng ở cổng 5173
 └── Spring-AI\                                # Backend Spring Boot (repo này), cổng 8080
+    ├── compose.yaml                          # PostgreSQL 17 (Docker), tự bật khi chạy app
     ├── pom.xml                               # Spring Boot 4.2.0, Java 25, Spring AI 2.1.0
     └── src
         ├── main
         │   ├── java/com/example/learninghub
         │   │   ├── LearningHubApplication.java       # Class khởi động chung cho mọi khóa học
+        │   │   ├── platform                          # ── Phần chung: /api/courses (nội dung), /api/me (tiến độ)
+        │   │   │   ├── catalog/   CourseImporter (YAML → DB), CatalogController
+        │   │   │   ├── progress/  ProgressService, ProgressController (XP, quiz, demo, bài tập)
+        │   │   │   └── user/      CurrentUser (người học hiện tại; chỗ duy nhất cần sửa khi thêm đăng nhập)
         │   │   └── springai                          # ── Khóa "Spring AI": mọi API nằm dưới /api/spring-ai
         │   │       ├── config
         │   │       │   ├── SpringAiCourseWebConfig.java   # Gắn tiền tố /api/spring-ai cho mọi controller của khóa
@@ -52,13 +57,32 @@ D:\Workspace\Project\Spring-AI
         │   │       ├── model/      # SupportTicketResolution, ProductRecommendation, OrderStatusResponse
         │   │       └── tools/CustomerServiceTools.java
         │   └── resources
-        │       ├── application.yml                   # Cấu hình chung: Groq, logging, tool-calling
+        │       ├── application.yml                   # Cấu hình chung: Groq, DB, logging, tool-calling
+        │       ├── db/migration/V1__platform_schema.sql   # Schema (Flyway): user, khóa học, tiến độ, XP
+        │       ├── courses/spring-ai/                # NỘI DUNG khóa học: course.yml + lessons/*.yml
         │       └── spring-ai/prompts/                # Tài nguyên riêng của khóa Spring AI (*.st)
-        └── test/java/com/example/learninghub/springai   # 14 unit test (ChatModel giả, không cần API key)
+        └── test/java/com/example/learninghub         # 14 unit test Spring AI + 5 integration test PostgreSQL (Testcontainers)
 ```
 
-> **Thêm khóa học mới ở backend:** tạo package `com.example.learninghub.<tên-khóa>` (có `config/<TênKhóa>CourseWebConfig` gắn tiền tố `/api/<tên-khóa>`) và thư mục `resources/<tên-khóa>/`. Tương ứng với `AI-UI/src/courses/<tên-khóa>/` ở frontend.
+> **Thêm khóa học mới ở backend:** tạo package `com.example.learninghub.<tên-khóa>` (có `config/<TênKhóa>CourseWebConfig` gắn tiền tố `/api/<tên-khóa>`) và thư mục `resources/<tên-khóa>/`. Nội dung bài học đặt ở `resources/courses/<tên-khóa>/` (YAML), frontend không cần sửa.
 
+---
+
+## Database (PostgreSQL)
+
+Nội dung khóa học và tiến độ học được lưu trong **PostgreSQL**, chạy bằng Docker (`compose.yaml`). Khi chạy app, `spring-boot-docker-compose` tự bật container `learning-hub-postgres` (cổng 5432, DB/user/pass: `learninghub`); container vẫn chạy sau khi tắt app, dữ liệu nằm trong volume `learninghub-data`.
+
+| Nhóm | Bảng | Ghi chú |
+|---|---|---|
+| Người dùng | `app_user`, `user_identity` | Sẵn sàng cho nhiều người đăng nhập (email không trùng, `password_hash`, đăng nhập Google/GitHub). Hiện mọi request dùng người học mặc định (`CurrentUser`). |
+| Nội dung | `course` → `chapter` → `lesson` → `exercise`, `glossary_term` | Cột quan hệ cho slug/thứ tự/khóa ngoại; nội dung bài (sơ đồ, code, quiz…) ở cột **JSONB**. Bài bị gỡ được đánh dấu `archived_at`, không xóa. |
+| Tiến độ | `enrollment`, `lesson_progress`, `demo_run`, `exercise_progress` | Khóa theo `user_id`. |
+| XP | `xp_event` | Sổ ghi điểm, unique `(user, loại, nguồn)` nên không cộng trùng; tổng XP = tổng các dòng. |
+
+- **Schema** do Flyway quản lý (`db/migration`). Đổi schema = thêm file `V2__...sql`, không sửa file cũ.
+- **Nội dung khóa học** viết bằng YAML trong `resources/courses/<khóa>/` (`course.yml` + `lessons/<bài>.yml`). Khởi động app là tự nạp vào DB nếu file thay đổi.
+- **API**: `GET /api/courses`, `GET /api/courses/{khóa}`, `GET /api/courses/{khóa}/lessons/{bài}`; tiến độ ở `/api/me/...`.
+- Xem DB: `docker exec -it learning-hub-postgres psql -U learninghub`.
 ---
 
 ## 3. Giao Diện Học Tập (Vue 3): Learning Hub
@@ -92,7 +116,7 @@ Giao diện bám theo mục **Chat Client API** trong tài liệu Spring AI 2.1.
 5. **Bài tập**: tự code trong project riêng của bạn (`my-ai-app`), có gợi ý, cách tự kiểm tra và lời giải ẩn.
 6. **Ôn tập**: trả lời đúng để nhận XP. Tiến độ được lưu trong trình duyệt.
 
-> AI-UI là nền tảng học nhiều chủ đề (Learning Hub); Spring AI là một khóa học trong đó, nằm ở đường dẫn `/spring-ai`. Nội dung khóa nằm trong `AI-UI/src/courses/spring-ai/` (`chapter*.js`, `exercises.js`). Thêm khóa mới: tạo `AI-UI/src/courses/<tên-khóa>/` rồi đăng ký trong `AI-UI/src/courses/index.js`.
+> AI-UI là nền tảng học nhiều chủ đề (Learning Hub); Spring AI là một khóa học trong đó, nằm ở đường dẫn `/spring-ai`. AI-UI không chứa nội dung bài học: mọi thứ lấy từ backend qua `/api/courses` và tiến độ qua `/api/me`. Nội dung khóa nằm ở `Spring-AI/src/main/resources/courses/<tên-khóa>/` (YAML). Thêm khóa mới chỉ cần thêm thư mục đó, không sửa frontend. Nếu backend chạy ở cổng khác: `$env:API_TARGET="http://localhost:8081"; npm run dev`.
 > Project dùng Vite 6 (Rollup/esbuild) thay vì Vite 8, vì Windows Smart App Control trên máy này chặn file native của rolldown.
 
 ---

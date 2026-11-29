@@ -1,0 +1,152 @@
+slug: tool-control
+emoji: ✋
+title: 'Tắt tự động gọi tool: con người duyệt trước'
+summary: Nhận yêu cầu gọi tool về tay mình thay vì để Spring tự chạy.
+minutes: 5
+content:
+  docs:
+    - path: api/chatclient.html#_disabling_auto_registration
+      title: Chat Client API — Disabling Auto-Registration
+      part: full
+    - path: api/tools.html
+      title: Tool Calling — user-controlled execution
+      part: partial
+  skills:
+    - Tắt tự động chạy tool để con người duyệt hành động nguy hiểm
+  problem: |-
+    Để model tự gọi `checkOrderStatus` thì vô hại. Nhưng nếu tool là `refundMoney(orderId, amount)` hay `deleteAccount(userId)` thì sao? Bạn sẽ muốn **con người duyệt** trước, hoặc tự kiểm soát vòng lặp.
+
+    `AdvisorParams.toolCallingAdvisorAutoRegister(false)` tắt advisor tự chạy tool **cho request đó**.
+  analogy:
+    emoji: ✍️
+    title: 'Nhân viên được dặn: "đưa giấy cho tôi duyệt"'
+    text: Giám đốc vẫn viết giấy *"tra giúp đơn ORD-2002"*, nhưng nhân viên **không tự chạy đi làm** nữa. Anh ta mang tờ giấy về cho **bạn** quyết định.
+  concepts:
+    - term: toolCallingAdvisorAutoRegister(false)
+      text: Tool definition **vẫn được gửi** cho model, nên model vẫn có thể yêu cầu gọi tool. Nhưng **không ai tự chạy** method.
+    - term: hasToolCalls()
+      text: 'Kiểm tra `AssistantMessage` có chứa yêu cầu gọi tool không. Nếu có, bạn tự quyết định: chạy, từ chối, hay hỏi người dùng. Danh sách nằm ở `getToolCalls()` (mỗi phần tử có `name()` và `arguments()`).'
+    - term: Tắt cho cả ứng dụng
+      text: 'Property `spring.ai.chat.client.tool-calling.enabled=false`: mọi request đều chỉ gửi tool definition, không tự chạy tool.'
+    - term: ToolAdvisor (marker)
+      text: Nếu chuỗi đã có một advisor implement `ToolAdvisor` (ví dụ `ToolCallingAdvisor` bạn tự cấu hình), ChatClient **không tự đăng ký thêm** cái thứ hai. Muốn đổi `ToolCallingManager` cho toàn ứng dụng thì khai báo bean `ToolCallingAdvisor.Builder<?>`.
+  diagram:
+    title: Tool call trả về cho controller
+    participants:
+      - id: controller
+        label: Controller
+        emoji: 🎮
+        color: brand
+      - id: client
+        label: ChatClient
+        emoji: 🤖
+        color: brand
+      - id: groq
+        label: Groq (LLM)
+        emoji: 🧠
+        color: ai
+      - id: tools
+        label: '@Tool Java'
+        emoji: 🔧
+        color: danger
+    steps:
+      - from: controller
+        to: client
+        label: .advisors(autoRegister(false))
+        note: Tắt ToolCallingAdvisor cho request này.
+      - from: client
+        to: groq
+        label: câu hỏi + tool definitions
+        note: Model **vẫn biết** có những tool nào.
+      - from: groq
+        to: client
+        label: 'tool_call: checkOrderStatus("ORD-2002")'
+        kind: return
+        note: Model vẫn xin gọi tool như bình thường.
+      - from: client
+        to: controller
+        label: ChatResponse (hasToolCalls = true)
+        kind: return
+        note: Không có advisor nào chạy tool, nên yêu cầu được **trả thẳng về controller**. Method Java không chạy, nên console **không** có dòng `Executing Tool`.
+  code:
+    - file: controller/ToolCallingController.java (/disable-auto)
+      code: |-
+        ChatResponse response = this.defaultChatClient.prompt()
+                .tools(this.customerServiceTools)
+                .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))
+                .user(prompt)
+                .call()
+                .chatResponse();
+
+        boolean hasToolCalls = response.getResult() != null
+                && response.getResult().getOutput() != null
+                && response.getResult().getOutput().hasToolCalls();
+      notes:
+        - lines:
+            - 2
+            - 2
+          text: Vẫn khai báo tool…
+        - lines:
+            - 3
+            - 3
+          text: …nhưng tắt việc tự chạy.
+        - lines:
+            - 8
+            - 10
+          text: Tự kiểm tra xem model có xin gọi tool không. Từ đây, bạn có thể tự chạy tool rồi gọi lại model.
+  demos:
+    - type: json
+      id: noauto
+      title: Xem yêu cầu gọi tool "thô"
+      path: /api/spring-ai/tools/disable-auto
+      mainKey: rawContent
+      description: Hãy xem ô **Model trả về yêu cầu gọi tool**. Nếu là `true`, model đã xin gọi tool nhưng không ai thực hiện.
+      params:
+        - name: orderId
+          label: Mã đơn
+          default: ORD-2002
+  takeaways:
+    - Tắt auto thì vẫn gửi tool definition, nhưng **không tự chạy** tool.
+    - Dùng khi tool có tác dụng phụ nguy hiểm, hoặc khi cần con người duyệt.
+  quiz:
+    - q: Khi tắt auto-register, model có còn biết danh sách tool không?
+      options:
+        - Không, tool bị gỡ hết
+        - Có. Tool definition vẫn được gửi, chỉ là không ai tự chạy tool
+        - Chỉ biết tên tool
+        - Tùy model
+      answer: 1
+      explain: Vì vậy `hasToolCalls()` vẫn có thể là `true`.
+exercise:
+  level: 5
+  title: Hoàn tiền phải có người duyệt
+  scenario: Tool `refund(orderId, amount)` **trừ tiền thật**. Model được phép *đề xuất* hoàn tiền, nhưng chỉ nhân viên mới được *thực hiện*.
+  requirements:
+    - Tool `refund(orderId, amount)` trong `RefundTools`.
+    - '`GET /api/refund/propose?q=...` gửi tool cho model nhưng tắt tự chạy: `AdvisorParams.toolCallingAdvisorAutoRegister(false)`.'
+    - Trả về danh sách tool call mà model đề xuất (tên + tham số JSON), lấy từ `AssistantMessage.getToolCalls()`.
+    - 'Kiểm tra log: method `refund` **không được chạy**.'
+  hints:
+    - Dùng `.chatResponse()`, rồi `response.getResult().getOutput().getToolCalls()`. Mỗi phần tử có `name()` và `arguments()`.
+    - Muốn tắt cho cả ứng dụng thì dùng property `spring.ai.chat.client.tool-calling.enabled=false`.
+    - 'Một cách khác: tự cung cấp một advisor implement `ToolAdvisor`, khi đó auto-registration tự bị tắt.'
+  verify:
+    steps:
+      - '`curl "http://localhost:8080/api/refund/propose?q=Hoan%2050%20USD%20cho%20don%20ORD-7"`'
+    expect: Kết quả có dạng `[{"name":"refund","arguments":"{\"orderId\":\"ORD-7\",\"amount\":50}"}]`, và log **không** có dòng nào từ refund.
+  solution:
+    - file: RefundController.java
+      code: |-
+        @GetMapping("/api/refund/propose")
+        List<Map<String, String>> propose(@RequestParam String q) {
+            ChatResponse response = chatClient.prompt()
+                    .tools(refundTools)
+                    .advisors(AdvisorParams.toolCallingAdvisorAutoRegister(false))
+                    .user(q)
+                    .call()
+                    .chatResponse();
+
+            return response.getResult().getOutput().getToolCalls().stream()
+                    .map(tc -> Map.of("name", tc.name(), "arguments", tc.arguments()))
+                    .toList();
+        }
